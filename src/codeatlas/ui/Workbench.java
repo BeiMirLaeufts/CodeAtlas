@@ -40,6 +40,8 @@ final class Workbench extends JPanel {
     private final JButton back = Theme.button("Zurück", false);
     private final JButton play = Theme.button("Abspielen", false);
     private final JButton next = Theme.button("Weiter", true);
+    private final JButton stepOver = Theme.button("Aufruf überspringen", false);
+    private final JButton stepOut = Theme.button("Aufruf verlassen", false);
     private final JSlider slider = new JSlider(0, 0, 0);
     private final GraphCanvas graphCanvas = new GraphCanvas();
     private final TreePane treePane = new TreePane(editTree);
@@ -171,7 +173,9 @@ final class Workbench extends JPanel {
         actions.setBorder(Theme.padding(7, 12, 9));
         var controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         controls.setOpaque(false);
-        for (JButton button : List.of(back, play, next)) controls.add(button);
+        stepOver.setToolTipText("Zur nächsten aufgezeichneten Zeile auf gleicher oder niedrigerer Aufruftiefe");
+        stepOut.setToolTipText("Zur nächsten aufgezeichneten Zeile im übergeordneten Aufruf");
+        for (JButton button : List.of(back, play, next, stepOver, stepOut)) controls.add(button);
         actions.add(controls, BorderLayout.WEST);
         slider.setOpaque(false);
         slider.setFocusable(true);
@@ -210,6 +214,8 @@ final class Workbench extends JPanel {
             pause();
             showStep(index + 1);
         });
+        stepOver.addActionListener(event -> jumpToDepth(result.steps().get(index).callDepth()));
+        stepOut.addActionListener(event -> jumpToDepth(result.steps().get(index).callDepth() - 1));
         play.addActionListener(event -> {
             if (player.isRunning()) {
                 pause();
@@ -321,6 +327,8 @@ final class Workbench extends JPanel {
         changingSlider = false;
         back.setEnabled(index > 0);
         next.setEnabled(index < count - 1);
+        stepOver.setEnabled(current != null && result.nextAtDepth(index, current.callDepth()) >= 0);
+        stepOut.setEnabled(current != null && result.nextAtDepth(index, current.callDepth() - 1) >= 0);
         play.setEnabled(count > 1);
 
         editor.highlight(current == null ? 0 : current.line());
@@ -355,6 +363,14 @@ final class Workbench extends JPanel {
     private void stepForward() {
         if (index + 1 < result.steps().size()) showStep(index + 1);
         if (index + 1 >= result.steps().size()) pause();
+    }
+
+    private void jumpToDepth(int depth) {
+        int target = result.nextAtDepth(index, depth);
+        if (target >= 0) {
+            pause();
+            showStep(target);
+        }
     }
 
     private void pause() {

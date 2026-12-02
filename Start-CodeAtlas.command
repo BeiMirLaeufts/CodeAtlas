@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd -- "$(dirname -- "$0")"
-app=CodeAtlas.jar
-[ -f "$app" ] || app=build/CodeAtlas.jar
+app=build/CodeAtlas.jar
+[ -f "$app" ] || app=CodeAtlas.jar
 if [ ! -f "$app" ]; then
     printf '%s\n' 'CodeAtlas.jar fehlt. Erst java Build.java ausführen.'
     exit 1

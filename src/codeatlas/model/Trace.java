@@ -54,7 +54,7 @@ public final class Trace {
         }
     }
 
-    public record Step(int line, String method, List<String> callStack, List<Variable> variables,
+    public record Step(int line, String method, int callDepth, List<String> callStack, List<Variable> variables,
                        GraphState graph, TreeState tree) {
         public Step {
             callStack = List.copyOf(callStack);
@@ -69,6 +69,14 @@ public final class Trace {
     public record Result(List<Step> steps, String output, String message) {
         public Result {
             steps = List.copyOf(steps);
+        }
+
+        /** First recorded step after the current one at or below the requested stack depth. */
+        public int nextAtDepth(int current, int maximumDepth) {
+            for (int i = current + 1; i < steps.size(); i++) {
+                if (steps.get(i).callDepth() <= maximumDepth) return i;
+            }
+            return -1;
         }
     }
 }

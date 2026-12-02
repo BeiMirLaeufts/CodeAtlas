@@ -1,4 +1,5 @@
 /build/
 /CodeAtlas.jar
+/outputs/CodeAtlas.app/
 *.class
 .DS_Store

@@ -58,7 +58,7 @@ final class SnapshotReader {
         }
         List<String> callStack = userFrames.stream().limit(MAX_FRAMES).map(entry -> call(entry, tree)).toList();
         return new Step(frame.location().lineNumber(), frame.location().method().name(),
-                callStack, locals, graph(vm), tree);
+                userFrames.size(), callStack, locals, graph(vm), tree);
     }
 
     private String call(StackFrame frame, TreeState tree) {

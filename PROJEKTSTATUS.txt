@@ -24,6 +24,14 @@ AKTUELL AUSPROBIEREN
    Bei eigenem Code unter „Felder zuordnen“ die Wurzelvariable und die
    Feldnamen für linkes/rechtes Kind und Knotenwert angeben. Optional
    den Variablennamen für den gerade aktiven Knoten festlegen.
+7. Mit „Aufruf überspringen“ bis zur nächsten Zeile auf gleicher oder
+   niedrigerer Aufruftiefe springen. „Aufruf verlassen“ springt zurück
+   zum aufrufenden Code. Über „Zurück“ und die Zeitleiste bleiben auch
+   die übersprungenen Schritte zugänglich.
+8. Auf macOS erstellt „sh scripts/package-macos.sh“ mit einem vollständigen
+   JDK ab 21 die Anwendung build/macos/CodeAtlas.app. Der Build prüft
+   die mitgelieferte Java-Laufzeit mit einem Graph- und einem Baumbeispiel.
+   Die fertige App lässt sich im Finder per Doppelklick öffnen.
 
 STRUKTUR
 src/codeatlas/model/   Testdaten, Baumfeld-Zuordnung und Momentaufnahmen
@@ -83,8 +91,7 @@ GRENZEN DIESER VERSION
   gebaut und mit einem JDK 21 gestartet werden kann.
 
 OFFEN
-[ ] Native macOS- und Windows-Pakete mit gebündeltem JDK sowie echte
-    Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
+[ ] Natives Windows-Paket mit gebündeltem JDK und Starttest auf Windows.
 [ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
 [ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
     Graph-Editor mit direkter Knoten- und Kantenbearbeitung.

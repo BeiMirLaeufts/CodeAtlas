@@ -71,7 +71,15 @@ public class WorkbenchCheck {
             }
             check(matched, "Baum und Aufrufstapel laufen auseinander");
             int active = slider.getValue();
+            button(app, "Aufruf verlassen").doClick();
+            check(slider.getValue() > active && calls.getModel().getSize() == 3,
+                    "Aufruf verlassen muss aus sum(1) in den Elternaufruf zurückkehren");
+            slider.setValue(active);
+            button(app, "Aufruf überspringen").doClick();
+            check(slider.getValue() > active && calls.getModel().getSize() <= 4,
+                    "Überspringen darf nicht in einen tieferen Aufruf wechseln");
             slider.setValue(0);
+            check(!button(app, "Aufruf verlassen").isEnabled(), "main hat keinen übergeordneten Aufruf");
             check(find(app, JLabel.class, label -> label.getText().equals("Aktiv: 1")) == null,
                     "Aktiver Knoten wurde beim Zurückspringen nicht entfernt");
             slider.setValue(active);
