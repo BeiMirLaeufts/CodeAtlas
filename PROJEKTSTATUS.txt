@@ -43,6 +43,12 @@ UMGESETZT
     gängige Sets. Die Ansichten wechseln synchron mit dem Quellcode.
 [x] JAR, Starter und Quellcode für den lokalen Betrieb mit JDK 21.
 [x] GitHub-Repository als lokales origin eingetragen und Abruf geprüft.
+[x] Aufzeichnung robuster: Eine Sammlung, die nicht über JDK-interne Felder
+    gelesen werden kann, fällt auf die einfache Objektanzeige zurück, statt
+    den Lauf abzubrechen. Hinweise der JVM (JAVA_TOOL_OPTIONS und ähnliche)
+    erscheinen nicht mehr in der Programmausgabe. Nur die Graph-API wird beim
+    Schrittweise-Ausführen ausgeblendet, ein eigenes Paket codeatlas.lesson
+    nicht mehr.
 
 GEPRÜFT
 [x] JDK 21 unter Linux: echter BFS-/DFS-Lauf, Codeänderung, gerichteter
@@ -51,6 +57,9 @@ GEPRÜFT
 [x] Swing-Oberflächentest ohne Bildschirmserver: Ausführen und Vor/Zurück,
     Sprung zur Skizzensituation, synchronisierte Kante und Variablen.
 [x] Abnahmetests vom gebauten JAR aus bestanden.
+[x] Zwei neue Abnahmefälle (eigenes Paket codeatlas.lesson, JVM-Hinweis auf
+    stderr). Gegen den alten Code scheitern sie nachweislich: 1 statt 27
+    Schritte, Hinweiszeile in der Ausgabe. java Build.java --check besteht.
 
 GRENZEN DIESER VERSION
 - Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
@@ -83,3 +92,7 @@ OFFEN
 02.12.2026 – Kompilierung, JDI-Aufzeichnung und Graph-API verbunden.
 02.12.2026 – Editor, Zustandsansichten und Zeitleiste umgesetzt.
 02.12.2026 – Erste Abnahmetests bestanden, JAR gebaut und Git-Remote geprüft.
+02.12.2026 – Aufzeichnung robuster gemacht (Rückfall bei nicht lesbaren
+             Sammlungen, JVM-Hinweise gefiltert, Schrittfilter präzisiert).
+             Ein Test zeigte: Auf Rechnern mit gesetztem JAVA_TOOL_OPTIONS
+             schlug java Build.java --check bisher fehl.

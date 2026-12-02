@@ -32,7 +32,7 @@ final class SnapshotReader {
             var visible = frame.visibleVariables();
             var values = frame.getValues(visible);
             for (var local : visible) {
-                locals.add(read(local.name(), local.typeName(), values.get(local)));
+                locals.add(readSafely(local.name(), local.typeName(), values.get(local)));
             }
         } catch (AbsentInformationException ignored) {
             // A compiled method with no locals can omit its local-variable table.
@@ -48,7 +48,35 @@ final class SnapshotReader {
             }
         }
         return new Step(frame.location().lineNumber(), frame.location().method().name(),
-                callStack, locals, graph(vm));
+                callStack, locals, graphSafely(vm));
+    }
+
+    /**
+     * Collections are read through JDK-internal fields, which can differ between JDK versions.
+     * A value that cannot be read that way is shown as a plain object so the recording goes on.
+     */
+    private Variable readSafely(String name, String declaredType, Value value) {
+        try {
+            return read(name, declaredType, value);
+        } catch (RuntimeException unreadable) {
+            return new Variable(name, declaredType, Kind.OBJECT, plain(value), List.of());
+        }
+    }
+
+    private String plain(Value value) {
+        try {
+            return describe(value);
+        } catch (RuntimeException unreadable) {
+            return "?";
+        }
+    }
+
+    private GraphState graphSafely(VirtualMachine vm) {
+        try {
+            return graph(vm);
+        } catch (RuntimeException unreadable) {
+            return GraphState.EMPTY;
+        }
     }
 
     private Variable read(String name, String declaredType, Value value) {

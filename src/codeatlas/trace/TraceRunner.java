@@ -27,11 +27,17 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 public final class TraceRunner {
     private static final int MAX_STEPS = 600;
     private static final int MAX_OUTPUT = 16_384;
     private static final Duration TIME_LIMIT = Duration.ofSeconds(15);
+    private static final Pattern LAUNCHER_NOTICE = Pattern.compile(
+            "(?m)^Picked up (?:JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS):.*(?:\\R|$)");
+    // Only the lesson API itself is skipped, so a student's own package is never hidden by accident.
+    private static final List<String> HIDDEN_CLASSES = List.of("java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*",
+            "codeatlas.lesson.Graph", "codeatlas.lesson.Graph$*", "codeatlas.lesson.Lesson");
 
     private volatile boolean stopped;
     private volatile Process process;
@@ -106,10 +112,19 @@ public final class TraceRunner {
             message = "Java-Prozess mit Exit-Code " + process.exitValue() + " beendet.";
         }
         String output = stdout.text();
-        if (!stderr.text().isBlank()) {
-            output += (output.isBlank() ? "" : "\n") + stderr.text();
+        String errors = withoutLauncherNotices(stderr.text());
+        if (!errors.isBlank()) {
+            output += (output.isBlank() ? "" : "\n") + errors;
         }
         return new Result(steps, output, message);
+    }
+
+    /**
+     * The child JVM announces JAVA_TOOL_OPTIONS and similar variables on stderr.
+     * Such lines come from the machine's setup, not from the program being traced.
+     */
+    static String withoutLauncherNotices(String text) {
+        return LAUNCHER_NOTICE.matcher(text).replaceAll("");
     }
 
     private String collect(VirtualMachine vm, String entryClass, String fileName, List<Step> steps)
@@ -147,7 +162,7 @@ public final class TraceRunner {
                     } else if (event instanceof BreakpointEvent first) {
                         first.request().disable();
                         var step = requests.createStepRequest(first.thread(), StepRequest.STEP_LINE, StepRequest.STEP_INTO);
-                        for (String pattern : List.of("java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*", "codeatlas.lesson.*")) {
+                        for (String pattern : HIDDEN_CLASSES) {
                             step.addClassExclusionFilter(pattern);
                         }
                         step.setSuspendPolicy(EventRequest.SUSPEND_ALL);

@@ -46,6 +46,21 @@ public class TraceCheck {
         var packaged = new TraceRunner().run("package schule;\n" + Examples.ARRAY.source().replace("class Main", "class Aufgabe"),
                 "Aufgabe.java", GRAPH);
         check(packaged.output().strip().equals("[1, 3, 5, 7]"), packaged.message() + " " + packaged.output());
+        var ownLessonPackage = new TraceRunner().run(
+                "package codeatlas.lesson;\n" + Examples.ARRAY.source().replace("class Main", "class Aufgabe"),
+                "Aufgabe.java", GRAPH);
+        check(ownLessonPackage.steps().size() > 10 && ownLessonPackage.output().strip().equals("[1, 3, 5, 7]"),
+                "Eigenes Paket codeatlas.lesson wird versteckt: " + ownLessonPackage.message());
+        var notices = new TraceRunner().run("""
+                public class Main {
+                    public static void main(String[] args) {
+                        System.err.println("Picked up JAVA_TOOL_OPTIONS: -Dbeispiel=1");
+                        System.err.println("Eigene Fehlermeldung");
+                    }
+                }
+                """, "Main.java", GRAPH);
+        check(notices.output().strip().equals("Eigene Fehlermeldung"),
+                "JVM-Hinweis oder Fehlermeldung falsch behandelt: " + notices.output());
         var invalid = new TraceRunner().run("public class Main { Fehler }", "Main.java", GRAPH);
         check(invalid.steps().isEmpty() && invalid.output().contains("Zeile 1"), invalid.output());
         var error = new TraceRunner().run("""
@@ -76,7 +91,8 @@ public class TraceCheck {
             duplicate = true;
         }
         check(duplicate, "Doppelte ungerichtete Kante akzeptiert");
-        System.out.println("OK — BFS, DFS, Codeänderung, gerichteter Graph, Variablen, Array/Liste, Paketname, Fehler, Schrittlimit.");
+        System.out.println("OK — BFS, DFS, Codeänderung, gerichteter Graph, Variablen, Array/Liste, Paketname, "
+                + "eigenes Paket codeatlas.lesson, JVM-Hinweise, Fehler, Schrittlimit.");
     }
 
     private static void check(boolean passed, String details) {
