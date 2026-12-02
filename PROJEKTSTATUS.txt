@@ -1,0 +1,85 @@
+CODEATLAS – PROJEKTSTATUS
+Version: 0.1.0 (lokaler Prototyp)
+Stand: 02.12.2026
+Format: [x] fertig / geprüft · [~] in Arbeit · [ ] offen
+
+ZIEL
+Eigene Java-Programme ausführen und ihre Wirkung in einer synchronisierten
+Ansicht aus Quellcode, Datenstruktur, Variablen und Zeitleiste nachvollziehen.
+CodeAtlas soll als Desktop-App im Informatikunterricht auf macOS und Windows
+laufen. SQL und der Schulmodus folgen nach der lokalen Java-Version.
+
+AKTUELL AUSPROBIEREN
+1. Auf dem Mac oder unter Windows ein vollständiges JDK 21 installieren.
+2. ZIP entpacken und Start-CodeAtlas.command (Mac) oder Start-CodeAtlas.cmd
+   (Windows) starten. Alternativ im entpackten Ordner: java -jar CodeAtlas.jar
+3. Im geladenen BFS-Beispiel auf „Code ausführen“ klicken.
+4. Über „Weiter“, „Zurück“ und die Zeitleiste zwischen Zuständen wechseln.
+   Im Tab „Strukturen“ stehen Queue, Stack und unterstützte Sammlungen.
+   „Testgraph“ öffnet die Eingabe für Knoten, Kanten und Startknoten.
+5. Als Experiment queue.remove() durch ((Deque<String>) queue).removeLast()
+   ersetzen und neu ausführen. Die Besuchsreihenfolge ändert sich.
+
+STRUKTUR
+src/codeatlas/model/   Testdaten und unveränderliche Zustände
+src/codeatlas/lesson/  Graph-API und Java-Beispiele für BFS, DFS und Arrays
+src/codeatlas/trace/   Java-Kompilierung, JDI und Momentaufnahmen
+src/codeatlas/ui/      Desktop-Oberfläche, Graph und Strukturansichten
+checks/                Abnahmetests für Aufzeichnung und Oberfläche
+Build.java             JAR bauen (java Build.java) oder bauen und prüfen
+                       (java Build.java --check, Ergebnis in build/)
+PROJEKTSTATUS.txt      Bei jedem Umsetzungsschritt Fortschritt und Tests ergänzen
+Start-CodeAtlas.*      Starter für macOS und Windows
+
+UMGESETZT
+[x] Editor mit Java-Farben, Zeilennummern, Öffnen und Speichern von .java.
+[x] Echte Java-Ausführung mit JDI, Beschriftung der nächsten Zeile,
+    lokalen Variablen, Aufrufstapel, Java-Ausgabe und Kompilierdiagnosen.
+[x] Aufzeichnung mit Zeit- und Schrittlimit und Schaltfläche zum Anhalten.
+[x] BFS- und DFS-Beispiele, editierbare gerichtete und ungerichtete Graphen.
+[x] Nachbarzugriffe als hervorgehobene Kanten, inklusive Richtung.
+[x] Zeitleiste mit Vor/Zurück, direktem Sprung und Abspielen.
+[x] Strukturansicht für Arrays, ArrayList, LinkedList, Queue, Stack und
+    gängige Sets. Die Ansichten wechseln synchron mit dem Quellcode.
+[x] JAR, Starter und Quellcode für den lokalen Betrieb mit JDK 21.
+[x] GitHub-Repository als lokales origin eingetragen und Abruf geprüft.
+
+GEPRÜFT
+[x] JDK 21 unter Linux: echter BFS-/DFS-Lauf, Codeänderung, gerichteter
+    Testgraph, Variablen, Queue, Stack, Array, Liste und Datei mit Paketname.
+[x] Syntaxfehler, Laufzeitfehler und Begrenzung einer mehrzeiligen Schleife.
+[x] Swing-Oberflächentest ohne Bildschirmserver: Ausführen und Vor/Zurück,
+    Sprung zur Skizzensituation, synchronisierte Kante und Variablen.
+[x] Abnahmetests vom gebauten JAR aus bestanden.
+
+GRENZEN DIESER VERSION
+- Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
+  aus codeatlas.lesson. Für eigene Graphklassen hilft die Variablenansicht,
+  bis eine freie Zuordnung von Knoten- und Kantenfeldern verfügbar ist.
+- Die Graphansicht übernimmt node und visited aus den Beispielen.
+  Kanten werden markiert, wenn der Code Nachbarn über die Graph-API liest.
+- Aufzeichnung des Hauptthreads. Momentaufnahmen entstehen auf Zeilenebene.
+  Sammlungen werden als begrenzte Vorschau angezeigt. Rückwärts navigiert
+  durch die gespeicherten Zustände eines Laufs.
+- Der Prototyp ist für eigenen bzw. vertrauenswürdigen Übungscode gedacht.
+  Der getrennte Java-Prozess läuft mit den Rechten des lokalen Nutzers.
+- Oberfläche in Swing umgesetzt, damit das Paket ohne JavaFX-Abhängigkeit
+  gebaut und mit einem JDK 21 gestartet werden kann.
+
+OFFEN
+[ ] GitHub-Repository: erster Push, sobald Schreibzugriff freigegeben ist.
+    origin: https://github.com/BeiMirLaeufts/CodeAtlas.git
+[ ] Native macOS- und Windows-Pakete mit gebündeltem JDK sowie echte
+    Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
+[ ] Baumvisualisierung und Rekursion mit frei zugeordneten Feldern.
+[ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
+[ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
+    Graph-Editor mit direkter Knoten- und Kantenbearbeitung.
+[ ] SQLite-Bereich mit Tabellen und nachvollziehbaren Zwischenergebnissen.
+[ ] Schulmodus: GitHub-Anmeldung, Rollen, Aufgaben und Abgaben.
+
+ÄNDERUNGSVERLAUF
+02.12.2026 – Name CodeAtlas und Projektstruktur angelegt.
+02.12.2026 – Kompilierung, JDI-Aufzeichnung und Graph-API verbunden.
+02.12.2026 – Editor, Zustandsansichten und Zeitleiste umgesetzt.
+02.12.2026 – Erste Abnahmetests bestanden, JAR gebaut und Git-Remote geprüft.
