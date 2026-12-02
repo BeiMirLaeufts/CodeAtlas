@@ -1,5 +1,5 @@
 CODEATLAS – PROJEKTSTATUS
-Version: 0.1.0 (lokaler Prototyp)
+Version: 0.2.0 (lokaler Entwicklungsstand)
 Stand: 02.12.2026
 Format: [x] fertig / geprüft · [~] in Arbeit · [ ] offen
 
@@ -19,12 +19,17 @@ AKTUELL AUSPROBIEREN
    „Testgraph“ öffnet die Eingabe für Knoten, Kanten und Startknoten.
 5. Als Experiment queue.remove() durch ((Deque<String>) queue).removeLast()
    ersetzen und neu ausführen. Die Besuchsreihenfolge ändert sich.
+6. Unter „Beispiele“ → „Binärbaum und Rekursion“ laden und ausführen.
+   Im Tab „Baum“ sind Knoten, Pfad und Aufrufstapel synchron zur Zeitleiste.
+   Bei eigenem Code unter „Felder zuordnen“ die Wurzelvariable und die
+   Feldnamen für linkes/rechtes Kind und Knotenwert angeben. Optional
+   den Variablennamen für den gerade aktiven Knoten festlegen.
 
 STRUKTUR
-src/codeatlas/model/   Testdaten und unveränderliche Zustände
-src/codeatlas/lesson/  Graph-API und Java-Beispiele für BFS, DFS und Arrays
+src/codeatlas/model/   Testdaten, Baumfeld-Zuordnung und Momentaufnahmen
+src/codeatlas/lesson/  Graph-API und Beispiele für BFS, DFS, Arrays und Rekursion
 src/codeatlas/trace/   Java-Kompilierung, JDI und Momentaufnahmen
-src/codeatlas/ui/      Desktop-Oberfläche, Graph und Strukturansichten
+src/codeatlas/ui/      Desktop-Oberfläche, Graph-, Baum- und Strukturansichten
 checks/                Abnahmetests für Aufzeichnung und Oberfläche
 Build.java             JAR bauen (java Build.java) oder bauen und prüfen
                        (java Build.java --check, Ergebnis in build/)
@@ -42,7 +47,10 @@ UMGESETZT
 [x] Strukturansicht für Arrays, ArrayList, LinkedList, Queue, Stack und
     gängige Sets. Die Ansichten wechseln synchron mit dem Quellcode.
 [x] JAR, Starter und Quellcode für den lokalen Betrieb mit JDK 21.
-[x] GitHub-Repository als lokales origin eingetragen und Abruf geprüft.
+[x] Initialer Projektstand auf GitHub. main abgerufen und Quellcode abgeglichen.
+[x] Binärbäume aus eigenen Java-Objekten mit frei zugeordneten Feldern.
+    Die Ansicht zeigt den aktiven Knoten, aktive Aufrufe und bereits besuchte
+    Knoten. Die Aufrufe zeigen Knotenwerte und den Basisfall null.
 
 GEPRÜFT
 [x] JDK 21 unter Linux: echter BFS-/DFS-Lauf, Codeänderung, gerichteter
@@ -51,6 +59,10 @@ GEPRÜFT
 [x] Swing-Oberflächentest ohne Bildschirmserver: Ausführen und Vor/Zurück,
     Sprung zur Skizzensituation, synchronisierte Kante und Variablen.
 [x] Abnahmetests vom gebauten JAR aus bestanden.
+[x] Rekursionsbeispiel liefert Summe 28. Eigene Feldnamen, sichtbare
+    Wertänderung, leere Wurzel und zyklische Referenz geprüft.
+[x] Baum, Variablen und Aufrufstapel springen in der Oberfläche synchron
+    vor und zurück.
 
 GRENZEN DIESER VERSION
 - Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
@@ -58,6 +70,10 @@ GRENZEN DIESER VERSION
   bis eine freie Zuordnung von Knoten- und Kantenfeldern verfügbar ist.
 - Die Graphansicht übernimmt node und visited aus den Beispielen.
   Kanten werden markiert, wenn der Code Nachbarn über die Graph-API liest.
+- Die Baumwurzel wird als lokale Variable oder Parameter gesucht. Eine
+  Momentaufnahme umfasst bis zu 63 Knoten. Mehrfachreferenzen und Zyklen
+  werden als Verweise gezeichnet. Der Besuchsstatus folgt der konfigurierten
+  aktiven Variable und lässt sich über die Zeitleiste nachvollziehen.
 - Aufzeichnung des Hauptthreads. Momentaufnahmen entstehen auf Zeilenebene.
   Sammlungen werden als begrenzte Vorschau angezeigt. Rückwärts navigiert
   durch die gespeicherten Zustände eines Laufs.
@@ -67,11 +83,8 @@ GRENZEN DIESER VERSION
   gebaut und mit einem JDK 21 gestartet werden kann.
 
 OFFEN
-[ ] GitHub-Repository: erster Push, sobald Schreibzugriff freigegeben ist.
-    origin: https://github.com/BeiMirLaeufts/CodeAtlas.git
 [ ] Native macOS- und Windows-Pakete mit gebündeltem JDK sowie echte
     Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
-[ ] Baumvisualisierung und Rekursion mit frei zugeordneten Feldern.
 [ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
 [ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
     Graph-Editor mit direkter Knoten- und Kantenbearbeitung.
@@ -83,3 +96,9 @@ OFFEN
 02.12.2026 – Kompilierung, JDI-Aufzeichnung und Graph-API verbunden.
 02.12.2026 – Editor, Zustandsansichten und Zeitleiste umgesetzt.
 02.12.2026 – Erste Abnahmetests bestanden, JAR gebaut und Git-Remote geprüft.
+02.12.2026 – GitHub-Schreibrechte erneut geprüft. Upload durch Berechtigungen
+             der Integration blockiert. Das Remote-Repository ist noch leer.
+02.12.2026 – Initialen GitHub-Commit e87c228 abgerufen und Entwicklung auf
+             dem Branch codeatlas/baumansicht begonnen.
+02.12.2026 – Baumfelder, Rekursionspfad und Aufrufstapel implementiert.
+02.12.2026 – Java- und UI-Abnahmetests bestanden. Stand 0.2.0 als ZIP gebaut.

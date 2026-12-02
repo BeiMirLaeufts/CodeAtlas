@@ -4,6 +4,8 @@ import codeatlas.model.Trace.GraphState;
 import codeatlas.model.Trace.Kind;
 import codeatlas.model.Trace.Step;
 import codeatlas.model.Trace.Variable;
+import codeatlas.model.Trace.TreeState;
+import codeatlas.model.TreeSpec;
 import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.ArrayReference;
 import com.sun.jdi.IntegerValue;
@@ -22,40 +24,69 @@ import java.util.Objects;
 
 final class SnapshotReader {
     private static final int MAX_ITEMS = 30;
+    private static final int MAX_FRAMES = 48;
+    private final TreeReader trees;
+
+    SnapshotReader(TreeSpec tree) {
+        trees = new TreeReader(tree, this::describe);
+    }
 
     Step capture(ThreadReference thread, VirtualMachine vm, String fileName)
             throws AbsentInformationException, IncompatibleThreadStateException {
         List<StackFrame> frames = thread.frames();
         StackFrame frame = frames.getFirst();
-        var locals = new ArrayList<Variable>();
-        try {
-            var visible = frame.visibleVariables();
-            var values = frame.getValues(visible);
-            for (var local : visible) {
-                locals.add(read(local.name(), local.typeName(), values.get(local)));
-            }
-        } catch (AbsentInformationException ignored) {
-            // A compiled method with no locals can omit its local-variable table.
-        }
-        var callStack = new ArrayList<String>();
+        var userFrames = new ArrayList<StackFrame>();
         for (StackFrame entry : frames) {
             try {
                 if (entry.location().sourceName().equals(fileName)) {
-                    callStack.add(entry.location().method().name() + "() · Z. " + entry.location().lineNumber());
+                    userFrames.add(entry);
                 }
             } catch (AbsentInformationException ignored) {
                 // A library or JVM frame has no source associated with the lesson.
             }
         }
+        TreeState tree = trees.capture(userFrames);
+        var locals = new ArrayList<Variable>();
+        try {
+            var visible = frame.visibleVariables();
+            var values = frame.getValues(visible);
+            for (var local : visible) {
+                locals.add(read(local.name(), local.typeName(), values.get(local), tree));
+            }
+        } catch (AbsentInformationException ignored) {
+            // A compiled method with no locals can omit its local-variable table.
+        }
+        List<String> callStack = userFrames.stream().limit(MAX_FRAMES).map(entry -> call(entry, tree)).toList();
         return new Step(frame.location().lineNumber(), frame.location().method().name(),
-                callStack, locals, graph(vm));
+                callStack, locals, graph(vm), tree);
     }
 
-    private Variable read(String name, String declaredType, Value value) {
+    private String call(StackFrame frame, TreeState tree) {
+        var location = frame.location();
+        String method = location.method().name();
+        String arguments = "";
+        if (tree.rootVisible() && !method.equals("main")) {
+            arguments = String.join(", ", frame.getArgumentValues().stream().map(value -> {
+                if (value instanceof ObjectReference object) {
+                    var node = tree.nodes().get(object.uniqueID());
+                    if (node != null) return node.label();
+                }
+                return describe(value);
+            }).toList());
+        }
+        return method + "(" + arguments + ") · Z. " + location.lineNumber();
+    }
+
+    private Variable read(String name, String declaredType, Value value, TreeState tree) {
         if (value instanceof ArrayReference array) {
             return collection(name, declaredType, Kind.ARRAY, arrayItems(array, array.length()));
         }
         if (value instanceof ObjectReference object) {
+            var treeNode = tree.nodes().get(object.uniqueID());
+            if (treeNode != null) {
+                return new Variable(name, declaredType, Kind.OBJECT,
+                        treeNode.label() + " · #" + object.uniqueID(), List.of());
+            }
             String type = value.type().name();
             return switch (type) {
                 case "java.util.ArrayDeque" -> collection(name, declaredType,

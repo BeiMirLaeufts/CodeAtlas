@@ -5,6 +5,7 @@ import codeatlas.model.GraphSpec;
 import codeatlas.model.Trace;
 import codeatlas.model.Trace.Step;
 import codeatlas.model.Trace.Variable;
+import codeatlas.model.TreeSpec;
 import codeatlas.trace.TraceRunner;
 
 import javax.swing.*;
@@ -25,7 +26,7 @@ import java.util.concurrent.ExecutionException;
 
 final class Workbench extends JPanel {
     private final JLabel file = Theme.label("Main.java", 13, false, Theme.MUTED);
-    private final JLabel graphInfo = Theme.label("", 13, false, Theme.MUTED);
+    private final JLabel viewInfo = Theme.label("", 13, false, Theme.MUTED);
     private final JLabel graphRead = Theme.label("Noch keine Kante gelesen", 14, true, Theme.GOLD);
     private final JLabel playbackInfo = Theme.label("Bereit zum Ausführen", 12, false, Theme.MUTED);
     private final JLabel stepInfo = Theme.label("Kein Lauf geladen", 15, true, Theme.TEXT);
@@ -34,12 +35,14 @@ final class Workbench extends JPanel {
     private final JButton open = Theme.button("Öffnen", false);
     private final JButton save = Theme.button("Speichern", false);
     private final JButton editGraph = Theme.button("Testgraph", false);
+    private final JButton editTree = Theme.button("Felder zuordnen", false);
     private final JButton run = Theme.button("Code ausführen", true);
     private final JButton back = Theme.button("Zurück", false);
     private final JButton play = Theme.button("Abspielen", false);
     private final JButton next = Theme.button("Weiter", true);
     private final JSlider slider = new JSlider(0, 0, 0);
     private final GraphCanvas graphCanvas = new GraphCanvas();
+    private final TreePane treePane = new TreePane(editTree);
     private final StructuresPane structures = new StructuresPane();
     private final JTabbedPane views = new JTabbedPane();
     private final JTabbedPane inspector = new JTabbedPane();
@@ -50,6 +53,7 @@ final class Workbench extends JPanel {
     private final Timer player = new Timer(430, event -> stepForward());
 
     private GraphSpec graph = GraphSpec.sample();
+    private TreeSpec tree = TreeSpec.defaults();
     private Trace.Result result = new Trace.Result(List.of(), "", "");
     private TraceRunner runner;
     private String fileName = "Main.java";
@@ -94,7 +98,7 @@ final class Workbench extends JPanel {
         code.add(editor.component());
 
         JPanel visual = Theme.card();
-        visual.add(heading("Visualisierung", graphInfo), BorderLayout.NORTH);
+        visual.add(heading("Visualisierung", viewInfo), BorderLayout.NORTH);
         var graphView = new JPanel(new BorderLayout());
         graphView.setBackground(Theme.PANEL);
         graphView.add(graphCanvas);
@@ -111,6 +115,7 @@ final class Workbench extends JPanel {
         legend.add(keys);
         graphView.add(legend, BorderLayout.SOUTH);
         views.addTab("Graph", graphView);
+        views.addTab("Baum", treePane);
         views.addTab("Strukturen", Theme.scroll(structures));
         views.addTab("Aufrufe", Theme.scroll(calls));
         visual.add(views);
@@ -191,6 +196,8 @@ final class Workbench extends JPanel {
         open.addActionListener(event -> openFile());
         save.addActionListener(event -> saveFile());
         editGraph.addActionListener(event -> editGraph());
+        editTree.addActionListener(event -> editTree());
+        views.addChangeListener(event -> updateViewInfo(result.steps().isEmpty() ? null : result.steps().get(index)));
         run.addActionListener(event -> {
             if (runner == null) execute();
             else runner.stop();
@@ -235,8 +242,12 @@ final class Workbench extends JPanel {
         editor.source(example.source());
         saved = editor.source();
         file.setText(fileName);
-        if (example == Examples.ARRAY) views.setSelectedIndex(1);
-        else views.setSelectedIndex(0);
+        if (example == Examples.TREE) tree = TreeSpec.defaults();
+        views.setSelectedIndex(switch (example) {
+            case TREE -> views.indexOfTab("Baum");
+            case ARRAY -> views.indexOfTab("Strukturen");
+            default -> views.indexOfTab("Graph");
+        });
         inspector.setSelectedIndex(0);
         invalidateRun("Beispiel geladen");
     }
@@ -261,13 +272,14 @@ final class Workbench extends JPanel {
         String source = editor.source();
         String name = fileName;
         GraphSpec inputGraph = graph;
+        TreeSpec inputTree = tree;
         TraceRunner running = new TraceRunner();
         runner = running;
         setRecording(true);
         new SwingWorker<Trace.Result, Void>() {
             @Override
             protected Trace.Result doInBackground() {
-                return running.run(source, name, inputGraph);
+                return running.run(source, name, inputGraph, inputTree);
             }
 
             @Override
@@ -293,7 +305,7 @@ final class Workbench extends JPanel {
 
     private void setRecording(boolean active) {
         editor.editable(!active);
-        for (JButton button : List.of(examples, open, save, editGraph)) button.setEnabled(!active);
+        for (JButton button : List.of(examples, open, save, editGraph, editTree)) button.setEnabled(!active);
         run.setText(active ? "Anhalten" : "Code ausführen");
     }
 
@@ -313,8 +325,8 @@ final class Workbench extends JPanel {
 
         editor.highlight(current == null ? 0 : current.line());
         graphCanvas.show(graph, current);
-        graphInfo.setText(graph.nodes().size() + " Knoten · " + graph.edges().size()
-                + " Kanten · Start " + graph.start() + (graph.directed() ? " · gerichtet" : ""));
+        treePane.show(current);
+        updateViewInfo(current);
         String read = current == null || current.graph().readCount() == 0 ? "Noch keine Kante gelesen"
                 : "Zuletzt " + current.graph().from() + " → " + current.graph().to()
                 + "  ·  " + current.graph().readCount() + " Zugriffe";
@@ -327,6 +339,17 @@ final class Workbench extends JPanel {
                 : "Schritt " + (index + 1) + " / " + count + "  ·  " + current.method() + "()");
         variableInfo.setText(current == null ? "Werte vor der markierten Zeile" : "Zustand vor Zeile " + current.line());
         playbackInfo.setText(result.message());
+    }
+
+    private void updateViewInfo(Step step) {
+        String title = views.getTitleAt(views.getSelectedIndex());
+        viewInfo.setText(switch (title) {
+            case "Baum" -> "Wurzelvariable: " + tree.root();
+            case "Strukturen" -> "Sammlungen der aktuellen Java-Zeile";
+            case "Aufrufe" -> step == null ? "Methoden der geöffneten Java-Datei" : step.callStack().size() + " Aufrufe";
+            default -> graph.nodes().size() + " Knoten · " + graph.edges().size()
+                    + " Kanten · Start " + graph.start() + (graph.directed() ? " · gerichtet" : "");
+        });
     }
 
     private void stepForward() {
@@ -415,6 +438,43 @@ final class Workbench extends JPanel {
                 graph = GraphSpec.parse(nodes.getText(), edges.getText(), start.getText(), directed.isSelected());
                 views.setSelectedIndex(0);
                 invalidateRun("Testgraph geändert · erneut ausführen");
+                return;
+            } catch (IllegalArgumentException exception) {
+                error.setText(exception.getMessage());
+            }
+        }
+    }
+
+    private void editTree() {
+        var fields = new JPanel(new GridLayout(0, 2, 8, 7));
+        var root = new JTextField(tree.root(), 16);
+        var left = new JTextField(tree.left(), 16);
+        var right = new JTextField(tree.right(), 16);
+        var label = new JTextField(tree.label(), 16);
+        var focus = new JTextField(tree.focus(), 16);
+        fields.add(new JLabel("Wurzelvariable"));
+        fields.add(root);
+        fields.add(new JLabel("Feld für linkes Kind"));
+        fields.add(left);
+        fields.add(new JLabel("Feld für rechtes Kind"));
+        fields.add(right);
+        fields.add(new JLabel("Feld mit Knotenwert"));
+        fields.add(label);
+        fields.add(new JLabel("Aktiver Knoten (optional)"));
+        fields.add(focus);
+        var error = Theme.label(" ", 12, false, Theme.GOLD);
+        var dialog = new JPanel(new BorderLayout(0, 7));
+        dialog.add(fields, BorderLayout.CENTER);
+        dialog.add(error, BorderLayout.SOUTH);
+        while (JOptionPane.showConfirmDialog(this, dialog, "Baumfelder zuordnen",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            try {
+                TreeSpec mapping = new TreeSpec(root.getText(), left.getText(), right.getText(),
+                        label.getText(), focus.getText());
+                if (!mapping.equals(tree)) {
+                    tree = mapping;
+                    invalidateRun("Baumfelder geändert · erneut ausführen");
+                }
                 return;
             } catch (IllegalArgumentException exception) {
                 error.setText(exception.getMessage());

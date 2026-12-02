@@ -1,5 +1,7 @@
 package codeatlas.ui;
 
+import codeatlas.lesson.Examples;
+
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.Component;
@@ -7,8 +9,6 @@ import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -25,14 +25,7 @@ public class WorkbenchCheck {
             entry.set(app);
         });
         Workbench app = entry.get();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-        var finished = new AtomicReference<>(false);
-        while (!finished.get() && System.nanoTime() < deadline) {
-            Thread.sleep(100);
-            SwingUtilities.invokeAndWait(() -> finished.set(find(app, JButton.class,
-                    button -> button.getText().equals("Code ausführen")) != null));
-        }
-        check(finished.get(), "Java-Lauf nicht beendet");
+        waitForRun(app);
         SwingUtilities.invokeAndWait(() -> {
             JSlider slider = find(app, JSlider.class, component -> true);
             check(slider.getMaximum() > 25, "Keine aufgezeichneten Schritte auf der Zeitleiste");
@@ -55,25 +48,63 @@ public class WorkbenchCheck {
                     "Die Kantenanzeige ist nicht synchron");
         });
         SwingUtilities.invokeAndWait(() -> {
-            if (args.length > 0) {
-                layout(app);
-                var image = new BufferedImage(app.getWidth(), app.getHeight(), BufferedImage.TYPE_INT_RGB);
-                Graphics2D graphics = image.createGraphics();
-                app.printAll(graphics);
-                graphics.dispose();
-                try {
-                    ImageIO.write(image, "png", new File(args[0]));
-                } catch (java.io.IOException exception) {
-                    throw new java.io.UncheckedIOException(exception);
-                }
-            }
             var editor = find(app, JTextPane.class, component -> true);
-            editor.setText(editor.getText() + "\n");
+            editor.setText(Examples.TREE.source());
             var slider = find(app, JSlider.class, component -> true);
             check(slider.getMaximum() == 0 && !slider.isEnabled(), "Alter Lauf blieb nach Codeänderung sichtbar");
+            var tabs = find(app, JTabbedPane.class, pane -> pane.indexOfTab("Baum") >= 0);
+            tabs.setSelectedIndex(tabs.indexOfTab("Baum"));
+            button(app, "Code ausführen").doClick();
+        });
+        waitForRun(app);
+        SwingUtilities.invokeAndWait(() -> {
+            var slider = find(app, JSlider.class, component -> true);
+            var calls = find(app, JList.class, component -> true);
+            boolean matched = false;
+            for (int i = 1; i <= slider.getMaximum(); i++) {
+                slider.setValue(i);
+                if (find(app, JLabel.class, label -> label.getText().equals("Aktiv: 1")) != null
+                        && calls.getModel().getSize() == 4 && calls.getModel().getElementAt(0).toString().startsWith("sum(1)")) {
+                    matched = true;
+                    break;
+                }
+            }
+            check(matched, "Baum und Aufrufstapel laufen auseinander");
+            int active = slider.getValue();
+            slider.setValue(0);
+            check(find(app, JLabel.class, label -> label.getText().equals("Aktiv: 1")) == null,
+                    "Aktiver Knoten wurde beim Zurückspringen nicht entfernt");
+            slider.setValue(active);
+            check(find(app, JLabel.class, label -> label.getText().equals("Aktiv: 1")) != null,
+                    "Aktiver Knoten fehlt beim erneuten Vorspulen");
+            if (args.length > 0) capture(app, args[0]);
             app.shutdown();
         });
-        System.out.println("OK — Editor, Ausführen, Vor/Zurück, Sprung in Zeitleiste, Kantenanzeige, Variablen, Codeänderung.");
+        System.out.println("OK — Editor, Ausführen, Vor/Zurück, Graphzustand, Baum und Aufrufstapel auf der Zeitleiste.");
+    }
+
+    private static void waitForRun(Workbench app) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        var finished = new AtomicReference<>(false);
+        while (!finished.get() && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+            SwingUtilities.invokeAndWait(() -> finished.set(find(app, JButton.class,
+                    button -> button.getText().equals("Code ausführen")) != null));
+        }
+        check(finished.get(), "Java-Lauf nicht beendet");
+    }
+
+    private static void capture(Workbench app, String path) {
+        layout(app);
+        var image = new BufferedImage(app.getWidth(), app.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        app.printAll(graphics);
+        graphics.dispose();
+        try {
+            ImageIO.write(image, "png", new File(path));
+        } catch (java.io.IOException exception) {
+            throw new java.io.UncheckedIOException(exception);
+        }
     }
 
     private static String value(JTable table, String name) {

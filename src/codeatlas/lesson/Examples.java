@@ -58,6 +58,32 @@ public enum Examples {
                 }
             }
             """),
+    TREE("Binärbaum und Rekursion", """
+            public class Main {
+                record Node(int value, Node left, Node right) {}
+
+                public static void main(String[] args) {
+                    Node links = new Node(2,
+                            new Node(1, null, null),
+                            new Node(3, null, null));
+                    Node rechts = new Node(6,
+                            new Node(5, null, null),
+                            new Node(7, null, null));
+                    Node root = new Node(4, links, rechts);
+                    int summe = sum(root);
+                    System.out.println("Summe: " + summe);
+                }
+
+                static int sum(Node node) {
+                    if (node == null) {
+                        return 0;
+                    }
+                    int links = sum(node.left());
+                    int rechts = sum(node.right());
+                    return node.value() + links + rechts;
+                }
+            }
+            """),
     ARRAY("Array und Liste", """
             import java.util.*;
 

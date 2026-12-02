@@ -1,6 +1,7 @@
 import codeatlas.lesson.Examples;
 import codeatlas.model.GraphSpec;
 import codeatlas.model.Trace.Kind;
+import codeatlas.model.TreeSpec;
 import codeatlas.trace.TraceRunner;
 
 import java.util.List;
@@ -76,7 +77,62 @@ public class TraceCheck {
             duplicate = true;
         }
         check(duplicate, "Doppelte ungerichtete Kante akzeptiert");
-        System.out.println("OK — BFS, DFS, Codeänderung, gerichteter Graph, Variablen, Array/Liste, Paketname, Fehler, Schrittlimit.");
+        checkTrees();
+        System.out.println("OK — BFS, DFS, Codeänderung, gerichteter Graph, Variablen, Array/Liste, Fehler, "
+                + "Schrittlimit, Binärbaum, Rekursion und eigene Baumfelder.");
+    }
+
+    private static void checkTrees() {
+        var recursion = new TraceRunner().run(Examples.TREE.source(), "Main.java", GRAPH);
+        check(recursion.output().strip().equals("Summe: 28"), recursion.message() + " " + recursion.output());
+        var first = recursion.steps().stream().map(step -> step.tree())
+                .filter(tree -> tree.nodes().size() == 7).findFirst().orElseThrow();
+        check(first.visited().isEmpty(), "Die Wurzel vor dem ersten Aufruf ist noch unbesucht");
+        var root = first.nodes().get(first.root());
+        check(root.label().equals("4") && first.nodes().get(root.left()).label().equals("2")
+                && first.nodes().get(root.right()).label().equals("6"), "Baumform stimmt nicht");
+        check(recursion.steps().stream().anyMatch(step -> step.tree().stackNodes().size() == 3
+                && step.callStack().getFirst().startsWith("sum(1)")
+                && step.variable("node").value().startsWith("1 · #")
+                && step.tree().nodes().get(step.tree().active()).label().equals("1")), "Rekursionspfad fehlt");
+        check(recursion.steps().stream().anyMatch(step -> step.tree().nullActive()
+                && step.callStack().getFirst().startsWith("sum(null)")), "Basisfall fehlt");
+        check(recursion.steps().getLast().tree().visited().size() == 7 && first.visited().isEmpty(),
+                "Besuchsstatus bleibt beim Zurückspulen nicht erhalten");
+
+        var custom = new TraceRunner().run("""
+                public class Main {
+                    static class Knoten {
+                        int zahl;
+                        Knoten links, rechts;
+                        Knoten(int zahl) { this.zahl = zahl; }
+                    }
+                    public static void main(String[] args) {
+                        Knoten baum = new Knoten(9);
+                        baum.links = baum;
+                        baum.rechts = new Knoten(11);
+                        ausgabe(baum.rechts);
+                        baum.rechts.zahl = 12;
+                        ausgabe(baum.rechts);
+                    }
+                    static void ausgabe(Knoten aktuell) {
+                        System.out.println(aktuell.zahl);
+                    }
+                }
+                """, "Main.java", GRAPH, new TreeSpec("baum", "links", "rechts", "zahl", "aktuell"));
+        check(custom.output().lines().toList().equals(List.of("11", "12")), custom.message());
+        var changed = custom.steps().stream().filter(step -> step.callStack().getFirst().startsWith("ausgabe(12)"))
+                .findFirst().orElseThrow().tree();
+        var changedRoot = changed.nodes().get(changed.root());
+        check(changed.nodes().size() == 2 && changed.root().equals(changedRoot.left())
+                && changed.nodes().get(changedRoot.right()).label().equals("12"),
+                "Mutierter Knoten oder zyklische Referenz fehlt");
+
+        var empty = new TraceRunner().run(Examples.TREE.source().replaceAll(
+                "(?s)new Node\\(4,.*?;","null;"), "Main.java", GRAPH);
+        check(empty.output().strip().equals("Summe: 0"), empty.output());
+        check(empty.steps().stream().anyMatch(step -> step.tree().rootVisible() && step.tree().root() == null
+                && step.tree().nullActive()), "Leerer Baum wird nicht von fehlender Wurzel unterschieden");
     }
 
     private static void check(boolean passed, String details) {

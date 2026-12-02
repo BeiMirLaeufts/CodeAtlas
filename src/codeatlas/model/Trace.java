@@ -1,6 +1,7 @@
 package codeatlas.model;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public final class Trace {
@@ -39,7 +40,22 @@ public final class Trace {
         }
     }
 
-    public record Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph) {
+    public record TreeNode(String label, Long left, Long right) {}
+
+    public record TreeState(boolean rootVisible, Long root, Map<Long, TreeNode> nodes, Long active,
+                            boolean nullActive, List<Long> stackNodes, Set<Long> visited, boolean truncated) {
+        public static final TreeState EMPTY = new TreeState(false, null, Map.of(), null, false,
+                List.of(), Set.of(), false);
+
+        public TreeState {
+            nodes = Map.copyOf(nodes);
+            stackNodes = List.copyOf(stackNodes);
+            visited = Set.copyOf(visited);
+        }
+    }
+
+    public record Step(int line, String method, List<String> callStack, List<Variable> variables,
+                       GraphState graph, TreeState tree) {
         public Step {
             callStack = List.copyOf(callStack);
             variables = List.copyOf(variables);

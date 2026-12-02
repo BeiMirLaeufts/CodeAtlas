@@ -1,6 +1,7 @@
 package codeatlas.trace;
 
 import codeatlas.model.GraphSpec;
+import codeatlas.model.TreeSpec;
 import codeatlas.model.Trace.Result;
 import codeatlas.model.Trace.Step;
 import com.sun.jdi.AbsentInformationException;
@@ -45,6 +46,10 @@ public final class TraceRunner {
     }
 
     public Result run(String source, String fileName, GraphSpec graph) {
+        return run(source, fileName, graph, TreeSpec.defaults());
+    }
+
+    public Result run(String source, String fileName, GraphSpec graph, TreeSpec tree) {
         var steps = new ArrayList<Step>();
         var stdout = new Output();
         var stderr = new Output();
@@ -74,7 +79,7 @@ public final class TraceRunner {
             if (stopped) {
                 return new Result(steps, "", "Lauf angehalten.");
             }
-            message = collect(vm, compilation.entryClass(), fileName, steps);
+            message = collect(vm, compilation.entryClass(), fileName, steps, tree);
         } catch (Exception exception) {
             message = stopped ? "Lauf angehalten." : "Lauf fehlgeschlagen: " + exception.getMessage();
         } finally {
@@ -112,7 +117,7 @@ public final class TraceRunner {
         return new Result(steps, output, message);
     }
 
-    private String collect(VirtualMachine vm, String entryClass, String fileName, List<Step> steps)
+    private String collect(VirtualMachine vm, String entryClass, String fileName, List<Step> steps, TreeSpec tree)
             throws InterruptedException, AbsentInformationException, IncompatibleThreadStateException {
         var requests = vm.eventRequestManager();
         var prepare = requests.createClassPrepareRequest();
@@ -122,7 +127,7 @@ public final class TraceRunner {
         var exceptionRequest = requests.createExceptionRequest(null, false, true);
         exceptionRequest.setSuspendPolicy(EventRequest.SUSPEND_ALL);
         exceptionRequest.enable();
-        var reader = new SnapshotReader();
+        var reader = new SnapshotReader(tree);
         String runtimeError = null;
         boolean mainFound = false;
         long deadline = System.nanoTime() + TIME_LIMIT.toNanos();
