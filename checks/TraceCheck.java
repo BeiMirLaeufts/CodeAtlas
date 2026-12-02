@@ -78,6 +78,7 @@ public class TraceCheck {
         }
         check(duplicate, "Doppelte ungerichtete Kante akzeptiert");
         checkTrees();
+        checkChildIdentity();
         System.out.println("OK — BFS, DFS, Codeänderung, gerichteter Graph, Variablen, Array/Liste, Fehler, "
                 + "Schrittlimit, Binärbaum, Rekursion und eigene Baumfelder.");
     }
@@ -133,6 +134,42 @@ public class TraceCheck {
         check(empty.output().strip().equals("Summe: 0"), empty.output());
         check(empty.steps().stream().anyMatch(step -> step.tree().rootVisible() && step.tree().root() == null
                 && step.tree().nullActive()), "Leerer Baum wird nicht von fehlender Wurzel unterschieden");
+    }
+
+    private static void checkChildIdentity() {
+        var trace = new TraceRunner().run("""
+                public class Main {
+                    static class Node {
+                        int value = 7;
+                        Node left, right;
+                    }
+                    public static void main(String[] args) {
+                        Node root = new Node();
+                        root.left = new Node();
+                        root.right = root.left;
+                        System.out.println("geteilt");
+                        root.right = new Node();
+                        System.out.println("getrennt");
+                    }
+                }
+                """, "Main.java", GRAPH);
+        check(trace.output().lines().toList().equals(List.of("geteilt", "getrennt")), trace.message());
+        boolean shared = false;
+        boolean separatedAfterwards = false;
+        for (var step : trace.steps()) {
+            var tree = step.tree();
+            if (tree.root() == null) continue;
+            var root = tree.nodes().get(tree.root());
+            if (root.left() == null || root.right() == null) continue;
+            if (root.left().equals(root.right())) {
+                check(tree.nodes().size() == 2, "Gemeinsames Kind erscheint doppelt");
+                shared = true;
+            } else if (shared) {
+                check(tree.nodes().size() == 3, "Zwei gleichwertige Kindobjekte müssen getrennt erscheinen");
+                separatedAfterwards = true;
+            }
+        }
+        check(separatedAfterwards, "Wechsel vom gemeinsamen Kind zu zwei Kindern mit gleichem Wert fehlt");
     }
 
     private static void check(boolean passed, String details) {
