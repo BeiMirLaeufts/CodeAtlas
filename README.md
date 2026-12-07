@@ -4,7 +4,10 @@ CodeAtlas ist ein Lernwerkzeug für den Informatikunterricht. Es führt echte Ja
 in einer synchronisierten Ansicht: Quellcode, Datenstruktur (zum Beispiel ein Graph), Variablen und Zeitleiste.
 Schülerinnen und Schüler können jeden Schritt vor und zurück nachvollziehen, statt nur das Endergebnis zu sehen.
 
-Aktueller Stand: Version 0.1.0 (Prototyp). Details stehen in [PROJEKTSTATUS.txt](PROJEKTSTATUS.txt).
+Aktueller Stand: Version 0.2.0 (Prototyp). Das Fenster hat drei Bereiche: **Java** (Programme Schritt für Schritt
+nachvollziehen), **SQL** (Abfragen Stufe für Stufe) und **Theoretische Informatik** (Automaten, Grammatiken,
+Turingmaschinen, Komplexität). Dazu kommt der **Schulmodus** für Lehrkräfte und Schüler. Details stehen in
+[PROJEKTSTATUS.txt](PROJEKTSTATUS.txt).
 
 ![Startansicht mit geladenem BFS-Beispiel](docs/images/1-start.png)
 
@@ -15,12 +18,23 @@ eigene Aufnahmen ersetzt werden.)*
 
 ## Was kann CodeAtlas?
 
-- Editor mit Java-Farben, Zeilennummern, Öffnen und Speichern von `.java`-Dateien
-- Echte Ausführung per Java-Debug-Schnittstelle (JDI): nächste Zeile, lokale Variablen, Aufrufstapel, Ausgabe
-- Beispiele für Breitensuche (BFS) und Tiefensuche (DFS), editierbare gerichtete und ungerichtete Graphen
-- Strukturansicht für Arrays, `ArrayList`, `LinkedList`, Queue, Stack und gängige Sets
-- Zeitleiste mit Zurück, Weiter, direktem Sprung und Abspielen
-- Verständliche Fehlermeldungen bei Syntax- und Laufzeitfehlern, Schrittlimit gegen Endlosschleifen
+**Java**
+- Editor mit Java-Farben, Einrückung, Suchen/Ersetzen, Haltepunkten; Einzeldatei oder Projektordner mit mehreren Dateien
+- Echte Ausführung per Java-Debug-Schnittstelle (JDI): nächste Zeile, Variablen (auch `this` und statische Felder),
+  Aufrufstapel, Aufrufbaum bei Rekursion, Ausgabe bis zum aktuellen Schritt
+- Strukturansicht für Arrays (auch zweidimensional), Listen, Maps, Mengen, Queue/Stack, Records, eigene Objekte,
+  verkettete Listen und Bäume
+- Graphen: grafischer Editor, Breiten-/Tiefensuche, Dijkstra, Kruskal, Prim; eigene Graphklassen über „Graphrollen“
+- Zeitleiste mit Zurück, Weiter, Sprung, Abspielen und Tastenkürzeln (F5, F8, F10, F11)
+- Verständliche deutsche Fehlermeldungen bei Syntax- und Laufzeitfehlern, Hell/Dunkel und Beamer-Skalierung
+
+**SQL**: eigene SQL-Engine im Speicher mit Zwischentabellen je Stufe (FROM, JOIN, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT)
+
+**Theoretische Informatik**: endliche Automaten (DEA/NEA, Potenzmengenkonstruktion, Minimierung), reguläre Ausdrücke,
+kontextfreie Grammatiken (Ableitungsbaum, CYK), Turingmaschinen, Komplexität; Aufgabenkarten mit Gegenbeispielen, Glossar
+
+**Schulmodus**: Lehrkräfte erstellen Aufgaben mit automatischen Tests (auch versteckten), werten Abgaben der Klasse aus und
+geben Rückmeldungen zurück; Schüler laden Aufgaben, testen und geben ab (zunächst über Dateien, ohne Internet)
 
 ## Installation
 

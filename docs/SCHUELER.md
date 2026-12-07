@@ -37,7 +37,7 @@ Danach noch einmal **Code ausführen**.
 | „Schrittlimit erreicht“ / Lauf wird abgebrochen | Wahrscheinlich eine Endlosschleife: Wird die Schleifenbedingung je falsch? Wird `visited` gepflegt? |
 | Der Graph bleibt leer oder unmarkiert | Der Graph färbt `node` und `visited` ein. Verwende diese Variablennamen und lies Nachbarn über `graph.neighbors(node)`. |
 | Der Regler ist grau | Es gibt noch keine Aufzeichnung (nicht ausgeführt) oder du hast nach dem Ausführen den Code geändert. Neu ausführen. |
-| Klasse heißt anders als `Main` | Die Datei ist eine einzelne Java-Datei mit `public static void main(String[] args)`. Nicht mehrere Dateien verwenden. |
+| Klasse heißt anders als `Main` | Die öffentliche Klasse muss so heißen wie die Datei, und eine Klasse braucht `public static void main(String[] args)`. Mehrere Dateien gehen über einen Projektordner („Öffnen“ → Ordner wählen). |
 | Programm startet nicht (Doppelklick auf Starter) | Das JDK 21 fehlt oder ist nur eine JRE. Die Meldung im Fenster sagt, was zu tun ist; im Zweifel die Lehrkraft fragen. |
 
 ## Gut zu wissen

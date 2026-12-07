@@ -91,7 +91,7 @@ als Folgeaufgabe: Wie oft wird `fib(2)` aufgerufen?
 
 - Nur Hauptthread, eine Datei, Aufzeichnung auf Zeilenebene, Schrittlimit gegen Endlosschleifen.
 - Sammlungen werden als begrenzte Vorschau angezeigt.
-- Baumvisualisierung, Maps, mehrdimensionale Arrays, SQL und Schulmodus sind noch offen (siehe PROJEKTSTATUS.txt).
+- Offene Punkte (GitHub-Anbindung des Schulmodus, Notarisierung der Pakete u. a.) stehen in PROJEKTSTATUS.txt.
 
 ## Rückmeldung
 

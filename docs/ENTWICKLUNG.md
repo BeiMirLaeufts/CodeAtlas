@@ -12,7 +12,7 @@ java Build.java --check    # zusätzlich Abnahmetests (checks/), headless
 ```
 
 `Build.java` kompiliert `src/` mit `javac` (über `ToolProvider`), packt das JAR (Main-Class `codeatlas.ui.Main`) und führt mit
-`--check` `TraceCheck` (Aufzeichnung) und `codeatlas.ui.WorkbenchCheck` (Swing-Oberfläche ohne Bildschirm) aus. `--check` muss vor
+alle Abnahmetests aus `Build.java` aus (Aufzeichnung, Editor und Projekte, Strukturen, Graphen, SQL, Theorie, Schulmodus, Oberfläche, jeweils ohne Bildschirm). `--check` muss vor
 jedem Commit grün sein. Auf dem CI läuft derselbe Befehl unter Linux, macOS und Windows.
 
 ## Struktur
@@ -37,13 +37,20 @@ echtes `bin/java` besitzen. `packaging/build-installer.java` baut es daher selbs
 
 ```
 java packaging/build-installer.java --selftest                 # app-image im Ordner dist/ (jedes System)
-java packaging/build-installer.java --type dmg --version 0.1.0  # nur macOS
-java packaging/build-installer.java --type msi --version 0.1.0  # nur Windows, WiX Toolset 3.x nötig
+java packaging/build-installer.java --type dmg --version 0.2.0  # nur macOS
+java packaging/build-installer.java --type msi --version 0.2.0  # nur Windows, WiX Toolset 3.x nötig
 ```
 
 `--selftest` prüft, dass das Runtime-Image die benötigten Module enthält. Auf macOS wird eine Hauptversion 0 als 1.x verpackt
 (jpackage verlangt Hauptversion > 0). Die Pakete sind nicht signiert/notarisiert; Signierung würde zusätzliche Secrets im
 Release-Workflow brauchen (Apple Developer ID, Windows-Zertifikat).
+
+### Mac-App ohne macOS bauen
+
+`packaging/build-mac-app.sh aarch64` (Apple Silicon) bzw. `x64` (Intel) baut auf jedem System, auch unter Linux, eine
+`CodeAtlas.app` mit mitgeliefertem Temurin-JDK 21 und legt sie als ZIP in `dist/mac/` ab. Voraussetzung ist `build/CodeAtlas.jar`
+(`java Build.java`). Das JDK wird von GitHub geladen und gegen die veröffentlichte SHA-256-Summe geprüft. Die App ist nicht
+signiert; beim ersten Start: Rechtsklick → „Öffnen“.
 
 ## Release
 

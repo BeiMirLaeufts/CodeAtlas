@@ -1,6 +1,6 @@
 CODEATLAS – PROJEKTSTATUS
-Version: 0.1.0 (lokaler Prototyp)
-Stand: 02.12.2026
+Version: 0.2.0 (lokaler Prototyp)
+Stand: 07.12.2026
 Format: [x] fertig / geprüft · [~] in Arbeit · [ ] offen
 
 ZIEL
@@ -283,70 +283,67 @@ Stand: vollständig offline/dateibasiert. Seitenpanel rechts im Hauptfenster.
     Beide laufen in java Build.java --check.
 
 GRENZEN DIESER VERSION
-- SQL: kein RIGHT/FULL JOIN, UNION/INTERSECT/EXCEPT nur auf oberster Ebene, keine Fenster-/Datumsfunktionen,
-  keine Transaktionen, keine Fremdschlüssel-Prüfung (REFERENCES wird gelesen,
-  aber nicht erzwungen). Keine Syntaxfarben im SQL-Editor. Datenbank nur im
-  Speicher (Export/Import über .sql).
-- Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
-- Startet ein Projekt aus einer oder mehreren Java-Dateien (eine Main-Datei). Lehrbeispiele verwenden die Graph-API
-  aus codeatlas.lesson. Für eigene Graphklassen hilft die Variablenansicht,
-  bis eine freie Zuordnung von Knoten- und Kantenfeldern verfügbar ist.
-- Die Graphansicht übernimmt node und visited aus den Beispielen.
-  Kanten werden markiert, wenn der Code Nachbarn über die Graph-API liest.
-  aus codeatlas.lesson; eigene Graphklassen werden über „Graphrollen …“
-  zugeordnet. Gelesen wird nur der oberste Stack-Frame (Locals, this-Felder,
-  statische Felder der Klasse); Variablen anderer Frames sind nicht wählbar.
-- Der Programmgraph hat höchstens 60 Knoten und wird auf einem Kreis
-  angeordnet; Sammlungen zeigen nur die ersten 30 Einträge. Verweise auf
-  Knotenobjekte werden über Namensfelder (name, label, id, key, value …)
-  erkannt, Objekttiefe 3. TreeSet, Schleifen (Kanten zu sich selbst) und
-  Mehrfachkanten werden nicht dargestellt.
-- Der Editor kennt höchstens 26 Knoten (Namen A–Z, danach K27 …) und
-  ganzzahlige Gewichte bis ±9999.
-- Die Graphansicht erkennt ohne Zuordnung node, visited, queue, dist usw.
-  nach Namen. Kanten werden markiert, wenn der Code Nachbarn über die
-  Graph-API liest.
-- Aufzeichnung des Hauptthreads. Momentaufnahmen entstehen auf Zeilenebene.
-  Sammlungen werden als begrenzte Vorschau angezeigt. Rückwärts navigiert
-  durch die gespeicherten Zustände eines Laufs.
-- Der Prototyp ist für eigenen bzw. vertrauenswürdigen Übungscode gedacht.
-  Der getrennte Java-Prozess läuft mit den Rechten des lokalen Nutzers.
-- Oberfläche in Swing umgesetzt, damit das Paket ohne JavaFX-Abhängigkeit
-  gebaut und mit einem JDK 21 gestartet werden kann.
+Aufzeichnung (Java-Tab)
+- Aufgezeichnet wird der Hauptthread, Momentaufnahmen entstehen auf Zeilenebene (eine
+  einzeilige Schleife ist ein Schritt). Standardlimit 3000 Schritte und 20 s; über
+  RunRequest.withLimits einstellbar, im UI noch nicht. Die Aufzeichnung schafft nur etwa
+  100 bis 300 Schritte pro Sekunde (JDI-Latenz). Sammlungen zeigen höchstens 30 Einträge.
+- Eingabe (Scanner) steht vorab im Tab „Eingabe“; es gibt kein interaktives Eingabefenster.
+- Haltepunkte springen nur in der aufgezeichneten Zeitleiste, die Aufzeichnung stoppt dort nicht.
+- Statische int-/boolean-Felder werden nicht aufgezeichnet (nur Referenz- und Sammlungsfelder).
+- Strings haben keine Objektnummer; „==“ gegen equals() lässt sich daher nicht als
+  Objektidentität zeigen. Der Aufrufbaum zeigt keine Rückgabewerte.
+- Bäume mit Kind-Array (Node[] children), ConcurrentHashMap und EnumMap erscheinen als einfache
+  Objektansicht. Rekursion über 200 Ebenen wird als StackOverflow-Verdacht abgebrochen.
+- Dem gebündelten Java der Pakete fehlen Module, die nicht in packaging/build-installer.java
+  stehen (es gibt java.xml, java.sql, jdk.localedata, nicht java.net.http).
+Graph
+- Die Graphansicht erkennt ohne Zuordnung node, visited, queue, dist usw. nach Namen; Kanten
+  werden markiert, wenn der Code Nachbarn über die Graph-API liest. Eigene Graphklassen werden
+  über „Graphrollen …“ zugeordnet (Locals, this.feld, g.feld, statische Felder, auch aus
+  Aufrufer-Frames, Tiefe 3).
+- Programmgraph: höchstens 60 Knoten, Kreislayout; TreeSet, Schleifen und Mehrfachkanten werden
+  nicht dargestellt. Ganzzahl-Knotennamen ab 60 können mit Objektnummern verwechselt werden.
+- Graph-Editor: höchstens 26 Knoten, Gewichte bis ±9999.
+SQL
+- Kein RIGHT/FULL JOIN, kein WITH, keine Fenster- und Datumsfunktionen, keine Transaktionen,
+  Fremdschlüssel werden gelesen, aber nicht erzwungen. Division durch 0 und Rechnen mit
+  Text sind Fehler (sqlite liefert NULL). Keine Syntaxfarben. Datenbank nur im Speicher
+  (Export/Import über .sql).
+Theoretische Informatik
+- Reguläre Ausdrücke kennen nur | * + ? ( ) und ε (keine Zeichenklassen, kein „.“, kein {n}).
+- Grammatik- und Turing-Aufgaben werden an Testwörtern geprüft (Grammatik bis Länge 12),
+  Automaten- und Regex-Aufgaben exakt. Mehrdeutigkeit zyklischer Ableitungen (S -> SS | ε)
+  wird nicht zuverlässig erkannt. Turingmaschinen sind deterministisch.
+Schulmodus
+- Aufgaben haben genau eine Java-Datei. Das lokale Backend liegt unter ~/.codeatlas/school;
+  teilen sich Lehrkraft und Schüler ein Nutzerkonto, ist die volle Aufgabe dort lesbar.
+- Die Sandbox (SecurityManager in einem Kindprozess) fängt Versehen und naive Versuche ab, ist
+  aber keine Sicherheitsgrenze gegen gezielte Angriffe (System.getProperties() gibt das echte
+  Objekt zurück; Plattenplatz und CPU sind nicht begrenzt). Ab JDK 24 lässt sich der
+  SecurityManager nicht mehr aktivieren. Der normale Lauf „Code ausführen“ ist nicht gesichert.
+Oberfläche
+- Nur headless geprüft (gerenderte Bilder), nicht auf einem echten Bildschirm. Bei 200 %
+  Skalierung und kleinen Fenstern bleibt es eng. Beim Umschalten des Designs kann Swing eine
+  harmlose NullPointerException aus dem Tab-Container auf der Konsole melden.
 
 OFFEN
-[ ] GitHub-Repository: erster Push, sobald Schreibzugriff freigegeben ist.
-    origin: https://github.com/BeiMirLaeufts/CodeAtlas.git
-[ ] Echte Starttests der Pakete (dmg, msi) auf einem Apple-Silicon-Mac, einem
-    Intel-Mac und einem Windows-Gerät; die Workflows wurden noch nie auf
-    GitHub ausgeführt. Signierung/Notarisierung der Pakete fehlt.
-[ ] Baumvisualisierung und Rekursion mit frei zugeordneten Feldern.
-[ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
-[ ] Native macOS- und Windows-Pakete mit gebündeltem JDK sowie echte
-    Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
-[ ] Rückgabewerte im Aufrufbaum (heute nur Rücksprung, ohne Wert), Bäume
-    mit Kind-Array (Node[] children), ConcurrentHashMap/Map.of/EnumMap.
-[ ] Grafische Prüfung der neuen Ansichten auf einem echten Bildschirm
-    (bisher Bilddatei im Headless-Lauf angesehen).
-[ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
-    Graph-Editor mit direkter Knoten- und Kantenbearbeitung.
-[ ] Frei zuordenbare Graphrollen und grafischer Graph-Editor mit direkter
-    Knoten- und Kantenbearbeitung.
-[ ] Eingabe ist vorab festgelegt (kein interaktives Scanner-Fenster während des
-    Laufs). Haltepunkte springen in der Zeitleiste, stoppen die Aufzeichnung nicht.
-    Tabs lassen sich nur über „Projekt ▾“ schließen (Datei entfernen).
-[ ] Mehrdatei-Projekte.
-[ ] Graphrollen: Variablen aus tieferen Stack-Frames, TreeSet, Mehrfachkanten,
-    manuelle Knotenpositionen auch für den Programmgraphen.
-[ ] SQLite-Bereich mit Tabellen und nachvollziehbaren Zwischenergebnissen.
-[ ] Schulmodus, GitHub-Anbindung: Anmeldung (OAuth Device Flow oder
-    Personal Access Token) und ein GitHubBackend hinter SchoolBackend. Vorschlag:
-    ein Repository je Klasse mit tasks/, submissions/AUFGABE/, feedback/AUFGABE/
-    (gleiche .properties-Dateien wie LocalFolderBackend). Schüler legen ihre
-    Abgabe über die Contents-API oder einen Pull Request ab, die Lehrkraft liest
-    sie per API. Nicht testbar ohne GitHub-Zugang, daher bisher nicht gebaut.
-[ ] Schulmodus: Profilauswahl beim App-Start (bisher beim ersten Klick auf
-    „Schule“), Benotungsschema, Plagiatsvergleich, mehrere Dateien je Aufgabe.
+[ ] GitHub: Anmeldung und GitHubBackend hinter SchoolBackend (ein Repository je Klasse mit
+    tasks/, submissions/AUFGABE/, feedback/AUFGABE/, gleiche .properties-Dateien wie
+    LocalFolderBackend). Ohne GitHub-Zugang nicht testbar, daher nicht gebaut.
+[ ] Echte Starttests der Pakete (dmg, msi, CodeAtlas.app) auf Apple-Silicon-Mac, Intel-Mac und
+    Windows; die Workflows wurden noch nie auf GitHub ausgeführt. Signierung und Notarisierung
+    der Pakete fehlen (Apple-Entwicklerkonto nötig).
+[ ] Grafische Prüfung auf einem echten Bildschirm mit Maus und Tastatur (Dialoge, Menüs).
+[ ] Schulmodus: Profilauswahl beim App-Start, Plagiatsvergleich, mehrere Dateien je Aufgabe,
+    Sandbox für den Trace-Lauf.
+[ ] Graph-Editor: Randfalltests per Maus (26 Knoten per Klick, doppelte Namen, Kante auf sich selbst).
+[ ] Interaktive Eingabe während des Laufs, Haltepunkte, die die Aufzeichnung wirklich stoppen,
+    Schrittlimit im UI einstellbar.
+[ ] Statische int-Felder und Objektidentität von Strings aufzeichnen; Rückgabewerte im Aufrufbaum.
+[ ] SQL: RIGHT/FULL JOIN, WITH, Transaktionen, Syntaxfarben.
+[ ] Theorie: Regex-Zeichenklassen, Pumping-Lemma-Visualisierung, nichtdeterministische
+    Turingmaschinen; Komplexitäts-Checkboxen im hellen Design kontrastarm.
 
 ÄNDERUNGSVERLAUF
 02.12.2026 – Name CodeAtlas und Projektstruktur angelegt.
