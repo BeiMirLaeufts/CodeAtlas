@@ -253,6 +253,47 @@ public class TheoryCheck {
         check(Tasks.byId("komp-teilmengen").check("1.048.576").ok(), "Zahl mit Tausenderpunkten");
         check(Tasks.byId("komp-bubble").check("45").ok() && Tasks.byId("komp-binaer").check("20").ok(), "Zahlenaufgaben");
         check(!Tasks.byId("komp-linear").check("abc").ok(), "Keine Zahl");
+
+        // Exakte Prüfung statt Stichprobe, Validierung, Zahlenschreibweise, Regex-Syntax
+        String counter9 = "Start: z0\nAkzeptierend: z0\n";
+        var sb9 = new StringBuilder(counter9);
+        for (int i = 0; i < 9; i++) {
+            sb9.append("z").append(i).append(" -1-> z").append(i).append("\n");
+            sb9.append("z").append(i).append(" -0-> z").append((i + 1) % 9).append("\n");
+        }
+        var nine = Tasks.byId("auto-gerade0").check(sb9.toString());
+        check(!nine.ok() && nine.message().contains("Gegenbeispiel"), "9-Zustands-Zähler wird abgelehnt: " + nine.message());
+        var noStart = Tasks.byId("auto-gerade0").check("Akzeptierend: a\na -0-> a");
+        check(!noStart.ok() && noStart.message().contains("Kein Startzustand"), "Startzustand verlangt: " + noStart.message());
+        var badSymbol = Tasks.byId("auto-gerade0").check("Start: a\nAkzeptierend: a\na -0-> a\na -x-> a");
+        check(!badSymbol.ok() && badSymbol.message().contains("nicht im Alphabet"), "Fremdes Zeichen: " + badSymbol.message());
+        check(Tasks.byId("auto-gerade0").check("Start: g\nAkzeptierend: g\ng -0-> u\ng -1-> g\nu -0-> g\nu -1-> u").message().contains("exakt"),
+                "Exakte Prüfung wird genannt");
+        var longGram = Tasks.byId("gram-anbn").check("S -> ab | aabb | aaabbb | ε");
+        check(!longGram.ok() && longGram.message().contains("»aaaabbbb«"), "Grammatik bis Länge 12 geprüft: " + longGram.message());
+        check(Tasks.byId("gram-anbn").check("S -> aSb | ε").message().contains("kein Beweis"), "Ehrliche Rückmeldung");
+        check(Tasks.byId("komp-teilmengen").check("1 048 576").ok() && Tasks.byId("komp-teilmengen").check("1048576").ok(), "Zahl mit Leerzeichen");
+        check(!Tasks.byId("komp-linear").check("1.0").ok() && !Tasks.byId("komp-bubble").check("4.5").ok(), "Dezimalzahl ist keine ganze Zahl");
+        check(!Tasks.byId("komp-teilmengen").check("1.04.8576").ok(), "Falsche Tausendergruppen");
+        check(!Tasks.byId("komp-linear").check("10.00").ok(), "10.00 ist nicht 1000");
+        for (String bad : new String[]{"[ab]*a[ab]*a[ab]*", ".*a.*a.*", "a{2}", "^a$", "a\\d"}) {
+            var r = Tasks.byId("regex-zwei-a").check(bad);
+            check(!r.ok() && r.message().contains("nur | * + ? ( ) und ε"), "Regex-Syntaxwarnung für " + bad + ": " + r.message());
+        }
+        check(Tasks.byId("regex-zwei-a").check("(a|b)*a(a|b)*a(a|b)*").ok(), "Regex mit (a|b) ist richtig");
+        try {
+            Regex.parse("a.b");
+            throw new AssertionError("Punkt müsste abgelehnt werden");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("Sonderbedeutung"), "Meldung: " + expected.getMessage());
+        }
+        check(Regex.parse("a\\*b").matches("a*b"), "Maskiertes Zeichen bleibt erlaubt");
+        try {
+            new Automaton().toDfa();
+            throw new AssertionError("toDfa ohne Start müsste scheitern");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("Kein Startzustand"), "toDfa ohne Start");
+        }
         for (Modul m : Modul.values()) check(!Tasks.forModule(m).isEmpty(), "Aufgaben für " + m);
     }
 

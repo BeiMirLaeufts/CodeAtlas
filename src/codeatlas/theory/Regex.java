@@ -14,6 +14,9 @@ public final class Regex {
     private record Opt(Node a) implements Node {}
     private record Empty() implements Node {}
 
+    static final String SYNTAX_HINT = "In CodeAtlas gelten nur | * + ? ( ) und ε. Statt [ab] schreibst du (a|b), "
+            + "statt . ein (a|b) über das Alphabet, statt a{2} einfach aa. Soll das Zeichen selbst gemeint sein, setze \\ davor.";
+
     private final Node root;
     private final String source;
     private int counter;
@@ -178,7 +181,15 @@ public final class Regex {
             if (c == 'ε') return new Empty();
             if (c == '\\') {
                 if (pos >= text.length()) throw new IllegalArgumentException("Nach \\ fehlt ein Zeichen");
-                return new Lit(text.charAt(pos++));
+                char escaped = text.charAt(pos++);
+                if (Character.isLetterOrDigit(escaped)) {
+                    throw new IllegalArgumentException("»\\" + escaped + "« gibt es in CodeAtlas nicht. " + SYNTAX_HINT);
+                }
+                return new Lit(escaped);
+            }
+            if ("[]{}.^$".indexOf(c) >= 0) {
+                throw new IllegalArgumentException("Das Zeichen »" + c + "« (Position " + pos + ") hat in CodeAtlas keine Sonderbedeutung "
+                        + "und wäre ein gewöhnliches Zeichen. " + SYNTAX_HINT);
             }
             return new Lit(c);
         }

@@ -76,6 +76,25 @@ public class SqlPanelCheck {
             button(panel, "SQL ausführen").doClick();
             check(table.getRowCount() == 7 || stageName(panel).equals("FROM"), "Bibliothek-Beispiel läuft nicht");
 
+            // Sehr tief verschachtelte Anweisung: Meldung statt Absturz, Oberfläche bleibt bedienbar
+            editor.setText("SELECT " + "(".repeat(5000) + "1" + ")".repeat(5000));
+            button(panel, "SQL ausführen").doClick();
+            check(messages.getText().contains("zu tief verschachtelt"), "Tiefe Verschachtelung: " + messages.getText());
+            check(button(panel, "SQL ausführen").isEnabled(), "Oberfläche nach tiefer Verschachtelung nicht bedienbar");
+
+            // Schmales Fenster bei 200 %: Leiste bricht um, nichts überlappt
+            panel.setSize(960, 600);
+            Theme.scaleUi(2.0, panel);
+            layout(panel);
+            var runButton = button(panel, "SQL ausführen");
+            var exportButton = button(panel, "Datenbank exportieren");
+            check(runButton.getX() + runButton.getWidth() <= 960 && exportButton.getX() + exportButton.getWidth() <= 960,
+                    "Knöpfe ragen aus dem Fenster");
+            check(runButton.getParent().getHeight() > runButton.getHeight() + 10, "Werkzeugleiste ist nicht umgebrochen");
+            Theme.scaleUi(1.0, panel);
+            panel.setSize(1380, 810);
+            layout(panel);
+
             // Skript-Import
             panel.importScript("CREATE TABLE a (x INTEGER); INSERT INTO a VALUES (1),(2);");
             tree = find(panel, JTree.class, c -> true);

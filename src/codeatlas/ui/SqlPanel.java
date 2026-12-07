@@ -93,6 +93,12 @@ final class SqlPanel extends JPanel {
         return band;
     }
 
+    @Override
+    public void doLayout() {
+        adaptToWidth();
+        super.doLayout();
+    }
+
     /** Blendet den Titel bei Platzmangel aus (kleines Fenster oder große Schrift), damit die Knöpfe lesbar bleiben. */
     private void adaptToWidth() {
         int width = getWidth();
@@ -135,7 +141,7 @@ final class SqlPanel extends JPanel {
         messages.setEditable(false);
         messages.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
         var scrollMessages = Theme.scroll(messages);
-        scrollMessages.setPreferredSize(new Dimension(0, 150));
+        scrollMessages.setPreferredSize(new Dimension(0, 90));
         scrollMessages.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.EDGE));
         JPanel query = Theme.card();
         query.add(heading("SQL-Editor", Theme.label("Ausführen: Strg/Cmd + Enter · Markierter Text wird einzeln ausgeführt", 12, false, Theme.MUTED)),
@@ -211,6 +217,7 @@ final class SqlPanel extends JPanel {
             int w = parent.getWidth() - in.left - in.right;
             int h = parent.getHeight() - in.top - in.bottom;
             int gap = Theme.scaled(7);
+            tables.setVisible(true);
             int minTables = Theme.scaled(150);
             int minQuery = Theme.scaled(290);
             int minVisual = Theme.scaled(330);
@@ -238,11 +245,12 @@ final class SqlPanel extends JPanel {
                 query.setBounds(x, y + ht + gap, wl, Math.max(0, h - ht - gap));
                 visual.setBounds(x + wl + gap, y, wr, h);
             } else {
-                int ht = Math.max(Theme.scaled(90), (int) Math.round((h - 2 * gap) * 0.2));
-                int hq = (int) Math.round((h - 2 * gap - ht) * 0.5);
-                tables.setBounds(x, y, w, ht);
-                query.setBounds(x, y + ht + gap, w, hq);
-                visual.setBounds(x, y + ht + hq + 2 * gap, w, Math.max(0, h - ht - hq - 2 * gap));
+                // sehr schmal: Tabellenübersicht ausblenden, Editor über Abarbeitung
+                tables.setVisible(false);
+                int hq = (int) Math.round((h - gap) * 0.5);
+                query.setBounds(x, y, w, hq);
+                visual.setBounds(x, y + hq + gap, w, Math.max(0, h - hq - gap));
+                return;
             }
         }
     }

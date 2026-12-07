@@ -258,7 +258,7 @@ Stand: vollständig offline/dateibasiert. Seitenpanel rechts im Hauptfenster.
     Beide laufen in java Build.java --check.
 
 GRENZEN DIESER VERSION
-- SQL: kein RIGHT/FULL JOIN, kein UNION, keine Fenster-/Datumsfunktionen,
+- SQL: kein RIGHT/FULL JOIN, UNION/INTERSECT/EXCEPT nur auf oberster Ebene, keine Fenster-/Datumsfunktionen,
   keine Transaktionen, keine Fremdschlüssel-Prüfung (REFERENCES wird gelesen,
   aber nicht erzwungen). Keine Syntaxfarben im SQL-Editor. Datenbank nur im
   Speicher (Export/Import über .sql).
@@ -350,3 +350,20 @@ OFFEN
              Sammlungen, Beispiele Dijkstra, topologische Sortierung,
              Zusammenhangskomponenten, Kruskal und Prim. Neue Abnahmetests
              checks/GraphCheck.java und checks/GraphUiCheck.java.
+07.12.2026 – Paket SQL/Theorie-Fehlerbehebung: GROUP BY Spaltennummer und Alias
+             in GROUP BY/HAVING/ORDER BY (in WHERE klare Meldung), ROUND/SUBSTR
+             wie SQLite, Überschriften aus Originaltext, Exponent-Literale,
+             Überlauf-Fehler, Typaffinität nach SQLite-Regeln ('3' = 3 ist
+             falsch, Zahlenspalte gegen Text wird als Zahl verglichen),
+             UNION/INTERSECT/EXCEPT, Unterabfrage in FROM, GROUP_CONCAT, CAST,
+             JOIN USING/NATURAL, Tiefenlimit (Meldung statt StackOverflow, auch
+             im SqlPanel). Theorie: Automaten-/Regex-Aufgaben per exakter
+             Äquivalenzprüfung, Grammatiken bis Länge 12 (ehrlich „kein
+             Beweis“), Turing bis Länge 6/8, Zahlenaufgaben mit deutscher
+             Tausenderschreibweise, Regex-Syntaxwarnung für [ ] { } . ^ $,
+             Startzustand-/Alphabetprüfung. Layout: umbrechende SQL-Leiste,
+             Panes mit Mindestbreiten, Theorie-Seitenleiste wechselt bei
+             Platzmangel auf „untereinander“.
+             Offen: Mehrdeutigkeitstest für zyklische Ableitungen (S -> SS | ε)
+             nur dokumentiert; Regex-Zeichenklassen/{n} nicht implementiert;
+             WHERE-Alias bewusst Fehler; Division durch 0 ist Fehler (SQLite: NULL).
