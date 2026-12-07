@@ -79,6 +79,26 @@ AUSLIEFERUNG UND DOKUMENTATION
     (jdk.compiler, jdk.jdi) mit deutscher Fehlermeldung.
 [x] README.md, docs/LEHRKRAFT.md, docs/SCHUELER.md, docs/ENTWICKLUNG.md.
 [x] tools/Screenshot.java erzeugt docs/images/*.png ohne Bildschirmserver.
+[x] Datenstrukturen: Map (HashMap, LinkedHashMap, TreeMap) als Tabelle,
+    mehrdimensionale Arrays als Gitter mit Zeilen-/Spaltennummern, Records,
+    StringBuilder und längere Strings als Zeichenzellen, PriorityQueue (Heap-
+    Reihenfolge), TreeSet, Vector, List.of. Aufzeichnung: SnapshotReader,
+    Trace (Kind MAP/GRID/TEXT/PRIORITY, Variable.ref/rows, HeapObject, Frame).
+[x] Objekte und Verweise: Objekte eigener Klassen werden mit allen Feldern
+    aufgezeichnet (auch erreichbar über Felder, Sammlungen und statische
+    Felder, höchstens 120 Objekte). Ansicht HeapView mit Referenzpfeilen,
+    Namensschildern (Variable ▼), neu = grün, geändert = gelb.
+[x] Baum- und Listenerkennung: Klassen mit Feldern des eigenen Typs werden
+    automatisch erkannt. Zwei oder mehr Selbstverweise = Binärbaum, ein
+    Selbstverweis = verkettete Liste (prev/parent-Felder als gestrichelte
+    Rückverweise). Übrige Objekte erscheinen als Karten mit Pfeilen.
+[x] Rekursion: Aufrufstapel mit Parametern je Aufruf (Trace.Frame) und
+    Aufrufbaum (CallTree/CallTreeView): neuer Aufruf, Rücksprung ("Rücksprung:
+    fib(1) ist fertig, weiter in fib(2)"), laufender Aufruf gold, wartende grün,
+    zurückgekehrte grau mit Haken. Beides im Tab "Strukturen".
+[x] Neue Beispiele: Bubble-, Selection-, Insertion-Sort, binäre Suche,
+    Binärbaum einfügen, verkettete Liste, Fibonacci, Türme von Hanoi,
+    Mergesort, "Map, Gitter und Records".
 
 GEPRÜFT
 [x] Linux: java packaging/build-installer.java --selftest baut ein app-image
@@ -100,6 +120,11 @@ GEPRÜFT
 [x] Zwei neue Abnahmefälle (eigenes Paket codeatlas.lesson, JVM-Hinweis auf
     stderr). Gegen den alten Code scheitern sie nachweislich: 1 statt 27
     Schritte, Hinweiszeile in der Ausgabe. java Build.java --check besteht.
+[x] StructuresCheck (neu, in Build.java --check): alle neuen Beispiele mit
+    Ausgabe und Zuständen, Baum-/Listenknoten und Verweise, statische Wurzel,
+    Enum-Feld, HashMap/LinkedHashMap/TreeSet/ArrayDeque/StringBuilder mit
+    Umlauten/boolean-Gitter, Aufrufbäume (Fibonacci 9, Hanoi 7, Mergesort 7
+    Aufrufe), Rücksprung-Ereignis, Strukturansicht (Baum, Liste, Map, Gitter).
 
 GRENZEN DIESER VERSION
 - SQL: kein RIGHT/FULL JOIN, kein UNION, keine Fenster-/Datumsfunktionen,
@@ -127,6 +152,12 @@ OFFEN
     GitHub ausgeführt. Signierung/Notarisierung der Pakete fehlt.
 [ ] Baumvisualisierung und Rekursion mit frei zugeordneten Feldern.
 [ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
+[ ] Native macOS- und Windows-Pakete mit gebündeltem JDK sowie echte
+    Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
+[ ] Rückgabewerte im Aufrufbaum (heute nur Rücksprung, ohne Wert), Bäume
+    mit Kind-Array (Node[] children), ConcurrentHashMap/Map.of/EnumMap.
+[ ] Grafische Prüfung der neuen Ansichten auf einem echten Bildschirm
+    (bisher Bilddatei im Headless-Lauf angesehen).
 [ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
     Graph-Editor mit direkter Knoten- und Kantenbearbeitung.
 [ ] SQLite-Bereich mit Tabellen und nachvollziehbaren Zwischenergebnissen.
@@ -144,3 +175,6 @@ OFFEN
 07.12.2026 – Auslieferung: CI- und Release-Workflow, Installer-Skript mit
              jlink/jpackage, robustere Starter, README und docs/, Screenshot-
              Werkzeug.
+07.12.2026 – Datenstrukturen und Rekursion: Maps, Gitter, Records, Text,
+             PriorityQueue, Objektverweise, Baum-/Listenerkennung, Aufrufbaum
+             mit Rücksprung, zehn neue Beispiele, StructuresCheck.

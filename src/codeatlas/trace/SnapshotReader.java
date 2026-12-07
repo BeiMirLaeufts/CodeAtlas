@@ -1,11 +1,19 @@
 package codeatlas.trace;
 
+import codeatlas.model.Trace.Field;
+import codeatlas.model.Trace.Frame;
 import codeatlas.model.Trace.GraphState;
+import codeatlas.model.Trace.HeapObject;
 import codeatlas.model.Trace.Kind;
 import codeatlas.model.Trace.Step;
 import codeatlas.model.Trace.Variable;
 import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.ArrayReference;
+import com.sun.jdi.ArrayType;
+import com.sun.jdi.ByteValue;
+import com.sun.jdi.ClassType;
+import com.sun.jdi.LocalVariable;
+import com.sun.jdi.ReferenceType;
 import com.sun.jdi.IntegerValue;
 import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.ObjectReference;
@@ -16,39 +24,102 @@ import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 final class SnapshotReader {
     private static final int MAX_ITEMS = 30;
+    private static final int MAX_OBJECTS = 120;
+    private static final int MAX_GRID = 16;
+
+    /** Objects of the student's own classes found during one capture, in discovery order. */
+    private final Map<Long, HeapObject> heap = new LinkedHashMap<>();
 
     Step capture(ThreadReference thread, VirtualMachine vm, String fileName)
             throws AbsentInformationException, IncompatibleThreadStateException {
+        heap.clear();
         List<StackFrame> frames = thread.frames();
         StackFrame frame = frames.getFirst();
         var locals = new ArrayList<Variable>();
-        try {
-            var visible = frame.visibleVariables();
-            var values = frame.getValues(visible);
-            for (var local : visible) {
-                locals.add(readSafely(local.name(), local.typeName(), values.get(local)));
-            }
-        } catch (AbsentInformationException ignored) {
-            // A compiled method with no locals can omit its local-variable table.
-        }
+        var arguments = new ArrayList<Variable>();
+        readLocals(frame, locals, arguments);
         var callStack = new ArrayList<String>();
-        for (StackFrame entry : frames) {
+        var detailed = new ArrayList<Frame>();
+        var statics = new ArrayList<Variable>();
+        var staticTypes = new LinkedHashSet<ReferenceType>();
+        for (int index = 0; index < frames.size(); index++) {
+            StackFrame entry = frames.get(index);
             try {
                 if (entry.location().sourceName().equals(fileName)) {
                     callStack.add(entry.location().method().name() + "() · Z. " + entry.location().lineNumber());
+                    var entryLocals = new ArrayList<Variable>();
+                    var entryArgs = new ArrayList<Variable>();
+                    if (index == 0) {
+                        entryLocals.addAll(locals);
+                        entryArgs.addAll(arguments);
+                    } else {
+                        readLocals(entry, entryLocals, entryArgs);
+                    }
+                    var withThis = new ArrayList<Variable>();
+                    try {
+                        ObjectReference self = entry.thisObject();
+                        if (self != null) {
+                            withThis.add(readSafely("this", self.referenceType().name(), self));
+                        }
+                    } catch (RuntimeException ignored) {
+                        // A native or invalid frame has no this.
+                    }
+                    withThis.addAll(entryLocals);
+                    detailed.add(new Frame(entry.location().method().name(), entry.location().lineNumber(),
+                            entryArgs, withThis));
+                    staticTypes.add(entry.location().declaringType());
                 }
             } catch (AbsentInformationException ignored) {
                 // A library or JVM frame has no source associated with the lesson.
             }
         }
+        for (ReferenceType type : staticTypes) {
+            readStatics(type, statics);
+        }
         return new Step(frame.location().lineNumber(), frame.location().method().name(),
-                callStack, locals, graphSafely(vm));
+                callStack, locals, graphSafely(vm), List.copyOf(heap.values()), detailed, statics);
+    }
+
+    private void readLocals(StackFrame frame, List<Variable> locals, List<Variable> arguments) {
+        try {
+            var visible = frame.visibleVariables();
+            var values = frame.getValues(visible);
+            for (LocalVariable local : visible) {
+                Variable variable = readSafely(local.name(), local.typeName(), values.get(local));
+                locals.add(variable);
+                if (local.isArgument()) {
+                    arguments.add(variable);
+                }
+            }
+        } catch (AbsentInformationException ignored) {
+            // A compiled method with no locals can omit its local-variable table.
+        } catch (RuntimeException ignored) {
+            // A frame that cannot be inspected is shown without variables.
+        }
+    }
+
+    private void readStatics(ReferenceType type, List<Variable> statics) {
+        try {
+            for (var field : type.fields()) {
+                if (!field.isStatic() || field.isSynthetic() || field.name().startsWith("$")) {
+                    continue;
+                }
+                Variable variable = readSafely(field.name(), field.typeName(), type.getValue(field));
+                if (variable.ref() != 0 || variable.collection()) {
+                    statics.add(variable);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Static fields are an extra; an unreadable class is skipped.
+        }
     }
 
     /**
@@ -81,6 +152,9 @@ final class SnapshotReader {
 
     private Variable read(String name, String declaredType, Value value) {
         if (value instanceof ArrayReference array) {
+            if (array.type() instanceof ArrayType type && type.componentTypeName().endsWith("[]")) {
+                return grid(name, declaredType, array);
+            }
             return collection(name, declaredType, Kind.ARRAY, arrayItems(array, array.length()));
         }
         if (value instanceof ObjectReference object) {
@@ -88,12 +162,19 @@ final class SnapshotReader {
             return switch (type) {
                 case "java.util.ArrayDeque" -> collection(name, declaredType,
                         declaredType.equals("java.util.Queue") ? Kind.QUEUE : Kind.LIST, deque(object));
-                case "java.util.Stack" -> collection(name, declaredType, Kind.STACK,
+                case "java.util.Stack", "java.util.Vector" -> collection(name, declaredType,
+                        type.endsWith("Stack") ? Kind.STACK : Kind.LIST,
                         arrayItems(field(object, "elementData"), number(field(object, "elementCount"))));
                 case "java.util.ArrayList" -> collection(name, declaredType, Kind.LIST,
                         arrayItems(field(object, "elementData"), number(field(object, "size"))));
+                case "java.util.PriorityQueue" -> collection(name, declaredType, Kind.PRIORITY,
+                        arrayItems(field(object, "queue"), number(field(object, "size"))));
                 case "java.util.Arrays$ArrayList" -> {
                     var items = (ArrayReference) field(object, "a");
+                    yield collection(name, declaredType, Kind.LIST, arrayItems(items, items.length()));
+                }
+                case "java.util.ImmutableCollections$ListN" -> {
+                    var items = (ArrayReference) field(object, "elements");
                     yield collection(name, declaredType, Kind.LIST, arrayItems(items, items.length()));
                 }
                 case "java.util.LinkedList" -> collection(name, declaredType,
@@ -102,12 +183,83 @@ final class SnapshotReader {
                 case "java.util.LinkedHashSet" -> collection(name, declaredType, Kind.SET,
                         chain(field(field(object, "map"), "head"), "key", "after"));
                 case "java.util.HashSet" -> collection(name, declaredType, Kind.SET,
-                        hashKeys(field(field(object, "map"), "table")));
-                default -> new Variable(name, declaredType, scalar(object) ? Kind.SCALAR : Kind.OBJECT,
-                        describe(value), List.of());
+                        keys(hashEntries(field(field(object, "map"), "table"))));
+                case "java.util.TreeSet" -> collection(name, declaredType, Kind.SET,
+                        keys(treeEntries(field(field(object, "m"), "root"))));
+                case "java.util.HashMap" -> map(name, declaredType, hashEntries(field(object, "table")));
+                case "java.util.LinkedHashMap" -> map(name, declaredType, linkedEntries(field(object, "head")));
+                case "java.util.TreeMap" -> map(name, declaredType, treeEntries(field(object, "root")));
+                case "java.lang.StringBuilder", "java.lang.StringBuffer" -> text(name, declaredType, object);
+                default -> userObject(object)
+                        ? objectVariable(name, declaredType, object)
+                        : new Variable(name, declaredType, scalar(object) ? Kind.SCALAR : Kind.OBJECT,
+                                describe(value), List.of());
             };
         }
         return new Variable(name, declaredType, Kind.SCALAR, describe(value), List.of());
+    }
+
+    private Variable objectVariable(String name, String declaredType, ObjectReference object) {
+        HeapObject entry = register(object);
+        String value = describe(object);
+        if (entry != null && entry.record()) {
+            value = entry.simpleType() + "[" + String.join(", ", entry.fields().stream()
+                    .map(field -> field.name() + "=" + field.value()).toList()) + "]";
+        }
+        return new Variable(name, declaredType, Kind.OBJECT, value, List.of(), object.uniqueID(), List.of());
+    }
+
+    private Variable grid(String name, String declaredType, ArrayReference array) {
+        var rows = new ArrayList<List<String>>();
+        var lines = new ArrayList<String>();
+        for (Value row : array.getValues(0, Math.min(array.length(), MAX_GRID))) {
+            List<String> cells = row instanceof ArrayReference inner
+                    ? arrayItems(inner, inner.length(), MAX_GRID) : List.of("null");
+            rows.add(cells);
+            lines.add("[" + String.join(", ", cells) + "]");
+        }
+        if (array.length() > MAX_GRID) {
+            lines.add("…");
+        }
+        return new Variable(name, declaredType, Kind.GRID, "[" + String.join(", ", lines) + "]", lines, 0L, rows);
+    }
+
+    private Variable map(String name, String declaredType, List<List<String>> entries) {
+        var items = new ArrayList<String>();
+        var rows = new ArrayList<List<String>>();
+        for (var entry : entries) {
+            if (entry.size() == 1) {
+                items.add("…");
+            } else {
+                items.add(entry.get(0) + " → " + entry.get(1));
+                rows.add(entry);
+            }
+        }
+        String value = "{" + String.join(", ", items.stream().map(item -> item.replace(" → ", "=")).toList()) + "}";
+        return new Variable(name, declaredType, Kind.MAP, value, items, 0L, rows);
+    }
+
+    private Variable text(String name, String declaredType, ObjectReference builder) {
+        var bytes = field(builder, "value");
+        int count = number(field(builder, "count"));
+        boolean utf16 = field(builder, "coder") instanceof ByteValue coder && coder.value() == 1;
+        var chars = new StringBuilder();
+        if (bytes instanceof ArrayReference array && count > 0) {
+            int limit = Math.min(count, MAX_ITEMS);
+            var data = array.getValues(0, utf16 ? limit * 2 : limit);
+            for (int i = 0; i < limit; i++) {
+                chars.append(utf16
+                        ? (char) ((((ByteValue) data.get(2 * i)).value() & 0xff)
+                                | ((((ByteValue) data.get(2 * i + 1)).value() & 0xff) << 8))
+                        : (char) (((ByteValue) data.get(i)).value() & 0xff));
+            }
+        }
+        var items = new ArrayList<String>();
+        chars.chars().forEach(c -> items.add(String.valueOf((char) c)));
+        if (count > MAX_ITEMS) {
+            items.add("…");
+        }
+        return new Variable(name, declaredType, Kind.TEXT, "\"" + chars + (count > MAX_ITEMS ? "…" : "") + "\"", items);
     }
 
     private Variable collection(String name, String type, Kind kind, List<String> items) {
@@ -131,12 +283,16 @@ final class SnapshotReader {
     }
 
     private List<String> arrayItems(Value value, int size) {
+        return arrayItems(value, size, MAX_ITEMS);
+    }
+
+    private List<String> arrayItems(Value value, int size, int limit) {
         if (!(value instanceof ArrayReference array)) {
             return List.of();
         }
-        var items = new ArrayList<>(array.getValues(0, Math.min(size, MAX_ITEMS)).stream()
+        var items = new ArrayList<>(array.getValues(0, Math.min(size, limit)).stream()
                 .map(this::describe).toList());
-        if (size > MAX_ITEMS) {
+        if (size > limit) {
             items.add("…");
         }
         return items;
@@ -155,27 +311,66 @@ final class SnapshotReader {
         return items;
     }
 
-    private List<String> hashKeys(Value table) {
+    /** Each entry is [key, value]; a lone "…" entry marks a truncated listing. */
+    private List<List<String>> hashEntries(Value table) {
         if (!(table instanceof ArrayReference array)) {
             return List.of();
         }
-        var items = new ArrayList<String>();
+        var items = new ArrayList<List<String>>();
         int scanLimit = Math.min(array.length(), 512);
         for (Value bucket : array.getValues(0, scanLimit)) {
             Value next = bucket;
             while (next instanceof ObjectReference) {
                 if (items.size() >= MAX_ITEMS) {
-                    items.add("…");
+                    items.add(List.of("…"));
                     return items;
                 }
-                items.add(describe(field(next, "key")));
+                items.add(List.of(describe(field(next, "key")), describe(field(next, "value"))));
                 next = field(next, "next");
             }
         }
         if (scanLimit < array.length()) {
-            items.add("…");
+            items.add(List.of("…"));
         }
         return items;
+    }
+
+    private List<List<String>> linkedEntries(Value first) {
+        var items = new ArrayList<List<String>>();
+        Value next = first;
+        while (next instanceof ObjectReference && items.size() < MAX_ITEMS) {
+            items.add(List.of(describe(field(next, "key")), describe(field(next, "value"))));
+            next = field(next, "after");
+        }
+        if (next != null) {
+            items.add(List.of("…"));
+        }
+        return items;
+    }
+
+    /** In-order walk of a TreeMap, so the entries come out sorted by key. */
+    private List<List<String>> treeEntries(Value root) {
+        var items = new ArrayList<List<String>>();
+        var path = new java.util.ArrayDeque<Value>();
+        Value current = root;
+        while (current instanceof ObjectReference || !path.isEmpty()) {
+            while (current instanceof ObjectReference) {
+                path.push(current);
+                current = field(current, "left");
+            }
+            Value node = path.pop();
+            if (items.size() >= MAX_ITEMS) {
+                items.add(List.of("…"));
+                return items;
+            }
+            items.add(List.of(describe(field(node, "key")), describe(field(node, "value"))));
+            current = field(node, "right");
+        }
+        return items;
+    }
+
+    private static List<String> keys(List<List<String>> entries) {
+        return entries.stream().map(entry -> entry.get(0)).toList();
     }
 
     private GraphState graph(VirtualMachine vm) {
@@ -198,6 +393,60 @@ final class SnapshotReader {
                 number(field(graph, "readCount")), tested);
     }
 
+    /** True for instances of the student's own classes and records (not JDK types, enums or lambdas). */
+    private static boolean userObject(ObjectReference object) {
+        if (object instanceof ArrayReference || object instanceof StringReference
+                || !(object.referenceType() instanceof ClassType type) || type.isEnum()) {
+            return false;
+        }
+        String name = type.name();
+        return !(name.startsWith("java.") || name.startsWith("javax.") || name.startsWith("jdk.")
+                || name.startsWith("sun.") || name.startsWith("com.sun.") || name.contains("$$Lambda")
+                || name.equals("codeatlas.lesson.Graph") || name.equals("codeatlas.lesson.Lesson")
+                || name.startsWith("codeatlas.lesson.Graph$"));
+    }
+
+    /** Remembers the object and its fields; the fields' own targets are registered recursively. */
+    private HeapObject register(ObjectReference object) {
+        long id = object.uniqueID();
+        if (heap.containsKey(id)) {
+            return heap.get(id);
+        }
+        if (heap.size() >= MAX_OBJECTS) {
+            return null;
+        }
+        heap.put(id, null);
+        var fields = new ArrayList<Field>();
+        try {
+            ClassType type = (ClassType) object.referenceType();
+            boolean record = type.superclass() != null && type.superclass().name().equals("java.lang.Record");
+            for (ClassType level = type; level != null && !level.name().equals("java.lang.Object");
+                    level = level.superclass()) {
+                for (var field : level.fields()) {
+                    if (field.isStatic()) {
+                        continue;
+                    }
+                    fields.add(fieldOf(field.name(), field.typeName(), object.getValue(field)));
+                }
+            }
+            var entry = new HeapObject(id, type.name(), record, fields);
+            heap.put(id, entry);
+            return entry;
+        } catch (RuntimeException unreadable) {
+            var entry = new HeapObject(id, object.referenceType().name(), false, fields);
+            heap.put(id, entry);
+            return entry;
+        }
+    }
+
+    private Field fieldOf(String name, String type, Value value) {
+        if (value instanceof ObjectReference target && userObject(target)) {
+            register(target);
+            return new Field(name, type, describe(target), target.uniqueID());
+        }
+        return new Field(name, type, readSafely(name, type, value).value(), 0L);
+    }
+
     private static Value field(Value target, String name) {
         if (target instanceof ObjectReference object) {
             var field = object.referenceType().fieldByName(name);
@@ -208,8 +457,12 @@ final class SnapshotReader {
         return null;
     }
 
+    private static boolean enumeration(ObjectReference object) {
+        return object.referenceType() instanceof ClassType type && type.isEnum();
+    }
+
     private static boolean scalar(ObjectReference object) {
-        return object instanceof StringReference || switch (object.referenceType().name()) {
+        return object instanceof StringReference || enumeration(object) || switch (object.referenceType().name()) {
             case "java.lang.Integer", "java.lang.Long", "java.lang.Double", "java.lang.Float",
                  "java.lang.Short", "java.lang.Byte", "java.lang.Boolean", "java.lang.Character" -> true;
             default -> false;
@@ -225,11 +478,21 @@ final class SnapshotReader {
             return array.referenceType().name() + " (" + array.length() + ") #" + array.uniqueID();
         }
         if (value instanceof ObjectReference object) {
+            if (enumeration(object)) {
+                return string(field(object, "name"));
+            }
             if (scalar(object)) {
                 return Objects.toString(field(object, "value"), "∅");
             }
+            if (userObject(object)) {
+                register(object);
+            }
             String fullName = object.referenceType().name();
-            return fullName.substring(fullName.lastIndexOf('.') + 1) + " #" + object.uniqueID();
+            String simple = fullName.substring(Math.max(fullName.lastIndexOf('.'), fullName.lastIndexOf('$')) + 1);
+            if (simple.isEmpty() || Character.isDigit(simple.charAt(0))) {
+                simple = fullName.substring(fullName.lastIndexOf('.') + 1);
+            }
+            return simple + " #" + object.uniqueID();
         }
         return Objects.toString(value, "null");
     }
