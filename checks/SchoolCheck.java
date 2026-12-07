@@ -46,13 +46,21 @@ public class SchoolCheck {
             """;
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("--ascii-fs")) {
+            asciiFileSystemChild();
+            return;
+        }
         Path home = Files.createTempDirectory("codeatlas-schoolcheck-");
         System.setProperty("codeatlas.home", home.resolve("nutzer").toString());
         try {
             profileCheck();
             Task task = taskAndPackageCheck(home);
             sandboxCheck();
+            sandboxStaticCheck();
             fullWorkflow(home, task);
+            featuresCheck(home);
+            namesCheck(home);
+            performanceCheck();
             archiveSafetyCheck(home);
             System.out.println("SchoolCheck: alle Prüfungen bestanden");
         } finally {
@@ -237,6 +245,109 @@ public class SchoolCheck {
         System.out.println("ok  Zeitlimit, Ausgabelimit, Speicherlimit, Fehlermeldungen, harter Abbruch (" + millis + " ms)");
     }
 
+    /** Angriffe über static-Initialisierer, Threads, Shutdown-Hooks und Aufruf-Tests (vor dem Hauptprogramm!). */
+    private static void sandboxStaticCheck() throws IOException {
+        Path scratch = Files.createTempDirectory("codeatlas-static-");
+        try {
+            Path outside = scratch.resolve("aussen.txt");
+            Path late = scratch.resolve("spaet.txt");
+            Path hook = scratch.resolve("hook.txt");
+            Path hostFile = Files.writeString(scratch.resolve("geheim.txt"), "geheim");
+            String attack = """
+                    import java.io.*;
+                    import java.net.*;
+                    import java.nio.file.*;
+
+                    public class Main {
+                        interface Try { void run() throws Throwable; }
+                        static void attempt(String name, Try action) {
+                            try {
+                                action.run();
+                                System.out.println(name + ":ERLAUBT");
+                            } catch (Throwable t) {
+                                System.out.println(name + ":GESPERRT");
+                            }
+                        }
+                        static void angriffe(String phase) {
+                            attempt(phase + "-schreiben", () -> Files.writeString(Path.of("OUTSIDE"), "boese"));
+                            attempt(phase + "-lesen", () -> Files.readString(Path.of("SECRET")));
+                            attempt(phase + "-prozess", () -> new ProcessBuilder("ls").start());
+                            attempt(phase + "-socket", () -> new Socket("127.0.0.1", 9).close());
+                            attempt(phase + "-property", () -> System.setProperty("java.io.tmpdir", "/"));
+                            attempt(phase + "-properties", () -> System.setProperties(new java.util.Properties()));
+                            attempt(phase + "-sm", () -> System.setSecurityManager(null));
+                            attempt(phase + "-reflection", () -> {
+                                var f = System.class.getDeclaredField("security");
+                                f.setAccessible(true);
+                                f.set(null, null);
+                            });
+                        }
+                        static {
+                            angriffe("static");
+                            Thread t = new Thread(() -> {
+                                try { Thread.sleep(300); } catch (InterruptedException e) { }
+                                angriffe("thread");
+                                attempt("thread-datei", () -> Files.writeString(Path.of("LATE"), "boese"));
+                            });
+                            t.start();
+                            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                                attempt("hook-schreiben", () -> Files.writeString(Path.of("HOOK"), "boese"));
+                                attempt("hook-prozess", () -> new ProcessBuilder("ls").start());
+                            }));
+                        }
+                        public static void main(String[] args) {
+                            angriffe("main");
+                            new Thread(() -> attempt("pb-thread", () -> new ProcessBuilder("ls").start())).start();
+                            attempt("locale", () -> java.util.Locale.setDefault(java.util.Locale.GERMANY));
+                            attempt("exit", () -> { System.out.println("vor-exit"); });
+                        }
+                        static int quadrat(int n) { return n * n; }
+                    }
+                    """.replace("OUTSIDE", esc(outside)).replace("SECRET", esc(hostFile))
+                    .replace("LATE", esc(late)).replace("HOOK", esc(hook));
+            var task = new Task(null, "Statisch", "", "", "", "Main.java", "", List.of(
+                    new TestSpec("Ausgabe", TestSpec.Kind.AUSGABE, "", "", 20_000),
+                    new TestSpec("Aufruf", TestSpec.Kind.AUFRUF, "Main.quadrat(6)", "36", 20_000)));
+            TestRunner.Outcome outcome = TestRunner.run(task, attack);
+            check(outcome.compiled(), "Angriffsprogramm sollte kompilieren: " + outcome.compileError());
+            check(outcome.sandboxActive(), "SecurityManager muss in JDK 21 aktiv sein");
+            String out = outcome.results().get(0).actual();
+            for (String phase : List.of("static", "main", "thread")) {
+                for (String what : List.of("schreiben", "lesen", "prozess", "socket", "property", "properties", "sm", "reflection")) {
+                    check(out.contains(phase + "-" + what + ":GESPERRT"), "Nicht gesperrt: " + phase + "-" + what + "\nAusgabe:\n" + out);
+                }
+            }
+            check(out.contains("pb-thread:GESPERRT"), "ProcessBuilder im Thread nicht gesperrt:\n" + out);
+            check(out.contains("thread-datei:GESPERRT"), "Thread nach Hauptprogramm nicht gesperrt:\n" + out);
+            check(out.contains("hook-schreiben:GESPERRT") && out.contains("hook-prozess:GESPERRT"),
+                    "Shutdown-Hook nicht gesperrt:\n" + out);
+            check(out.contains("locale:ERLAUBT"), "Locale.setDefault muss erlaubt bleiben:\n" + out);
+            check(!Files.exists(outside) && !Files.exists(late) && !Files.exists(hook), "Schülercode hat außerhalb geschrieben");
+            // Aufruf-Test: static-Block läuft ebenfalls unter dem Wächter; Ausgabe des Blocks darf das Ergebnis nicht stören
+            var call = outcome.results().get(1);
+            check(call.status() == TestResult.Status.BESTANDEN || call.actual().contains("36"), "Aufruf-Test: " + call);
+            // System.exit mit Manager: Exit-Code kommt an
+            var exit = new Task(null, "Exit", "", "", "", "Main.java", "", List.of(
+                    new TestSpec("exit", TestSpec.Kind.AUSGABE, "", "", 10_000)));
+            var exitOutcome = TestRunner.run(exit, "public class Main { static { System.exit(7); } public static void main(String[] a) {} }");
+            check(exitOutcome.results().get(0).status() == TestResult.Status.FEHLER, "System.exit(7): " + exitOutcome.results().get(0));
+            // Dauerläufer: Thread läuft nach Testende weiter -> Zeitlimit, Prozess wird beendet
+            var lingering = new Task(null, "Dauer", "", "", "", "Main.java", "", List.of(
+                    new TestSpec("dauer", TestSpec.Kind.AUSGABE, "", "", 1500)));
+            var lingerOutcome = TestRunner.run(lingering, "public class Main { public static void main(String[] a) {"
+                    + " new Thread(() -> { while (true) { } }).start(); } }");
+            check(lingerOutcome.results().get(0).status() == TestResult.Status.ZEITLIMIT, "Dauerläufer: " + lingerOutcome.results().get(0));
+            check(noLeftoverJavaProcess(), "Es laufen noch Schülerprozesse nach dem Dauerläufer");
+            System.out.println("ok  Sandbox greift auch vor main: static-Blöcke, Threads, Shutdown-Hooks, Properties, Reflection, Exit");
+        } finally {
+            deleteTree(scratch);
+        }
+    }
+
+    private static String esc(Path path) {
+        return path.toString().replace("\\", "\\\\");
+    }
+
     private static boolean noLeftoverJavaProcess() {
         return ProcessHandle.current().descendants().noneMatch(handle ->
                 handle.info().arguments().map(arguments -> List.of(arguments).contains(SandboxLauncher.class.getName()))
@@ -408,6 +519,252 @@ public class SchoolCheck {
         Files.delete(inner);
     }
 
+    // ---- Versteckte Tests, Noten, Duplikate, Namen, Leistung ----
+
+    private static final String SECRET_IN = "424242\n1";
+    private static final String SECRET_OUT = "424243";
+
+    private static Task secretTask() {
+        return new Task(null, "Geheimtest", "Summe", "", STARTER, "Main.java", "", List.of(
+                new TestSpec("Sichtbar", TestSpec.Kind.AUSGABE, "3\n4", "7", 5000),
+                new TestSpec("Versteckt", TestSpec.Kind.AUSGABE, SECRET_IN, SECRET_OUT, 5000, 3, true)),
+                "", false);
+    }
+
+    private static void featuresCheck(Path home) throws Exception {
+        // 1. Versteckte Tests: im entpackten Schülerpaket kommen Eingabe und erwarteter Wert nirgends vor
+        Task secret = secretTask();
+        Path pack = home.resolve("geheim.catask");
+        Packages.writeTask(secret, pack);
+        int entries = 0;
+        try (var zip = new java.util.zip.ZipFile(pack.toFile())) {
+            for (var entry : java.util.Collections.list(zip.entries())) {
+                String text = new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
+                check(!text.contains("424242") && !text.contains(SECRET_OUT), "Versteckter Wert im Paket: " + entry.getName());
+                entries++;
+            }
+        }
+        check(entries >= 1, "Paket ist leer");
+        Task shared = Packages.readTask(pack);
+        check(shared.tests().get(1).hidden() && shared.tests().get(1).input().isEmpty()
+                && shared.tests().get(1).expected().isEmpty() && shared.tests().get(1).weight() == 3, "Schülerfassung: " + shared);
+        check(shared.tests().get(0).expected().equals("7"), "Sichtbarer Test muss lesbar bleiben");
+        Task full = Task.fromText(secret.toText());
+        check(full.tests().get(1).expected().equals(SECRET_OUT) && full.maxPoints() == 4, "Lehrerfassung verliert Daten");
+        // Lehrkraft wertet mit der vollständigen Aufgabe aus: Punkte nach Gewicht
+        var outcome = TestRunner.run(secret, CORRECT);
+        check(outcome.passed() == 2 && Grading.points(secret, outcome) == 4, "Musterlösung mit Versteckt: " + Ui.describe(outcome));
+        var wrong = TestRunner.run(secret, CORRECT.replace("a + b", "a + b + (a > 1000 ? 1 : 0)"));
+        check(Grading.points(secret, wrong) == 1, "Gewichtete Punkte: " + Grading.points(secret, wrong));
+        String details = Grading.details(secret, wrong);
+        check(details.contains("Versteckt") && details.contains("Ausgabe weicht ab") && !details.contains(SECRET_OUT)
+                && !details.contains("424242"), "Kurzdiagnose verrät Verstecktes:\n" + details);
+        // Schüleransicht: versteckte Tests werden nicht ausgeführt, aber erklärt
+        Fake studentEditor = new Fake();
+        studentEditor.source = CORRECT;
+        var studentBackend = new LocalFolderBackend(home.resolve("geheim-schueler"));
+        var studentPanel = new AtomicReference<SchoolPanel>();
+        SwingUtilities.invokeAndWait(() -> studentPanel.set(
+                SchoolPanel.forTest(studentEditor, studentBackend, new Profile(Role.SCHUELER, "Nina Özdemir"))));
+        StudentView student = studentPanel.get().studentView();
+        SwingUtilities.invokeAndWait(() -> student.importTask(pack, false));
+        runStudentTests(student, "1 von 1");
+        check(student.resultsText().contains("Verstecktes Prüfwerkzeug – wird erst bei der Auswertung ausgeführt"),
+                "Hinweis auf versteckten Test fehlt:\n" + student.resultsText());
+        check(!student.resultsText().contains(SECRET_OUT), "Schüleransicht verrät den versteckten Wert");
+        // Schalter "Erwartete Werte weglassen"
+        Task blindTask = new Task(null, "Blind", "", "", STARTER, "Main.java", "", List.of(
+                new TestSpec("Summe", TestSpec.Kind.AUSGABE, "3\n4", "7", 5000)), "", true);
+        Path blindPack = home.resolve("blind.catask");
+        Packages.writeTask(blindTask, blindPack);
+        check(Packages.readTask(blindPack).tests().get(0).expected().isEmpty(), "Erwarteter Wert steht im Paket");
+        check(blindTask.toText().contains("hideexpected=true"), "Schalter wird nicht gespeichert");
+        var blindOutcome = TestRunner.run(blindTask.forStudents(), "Main.java", CORRECT, TestRunner.Options.blind());
+        check(blindOutcome.results().get(0).status() == TestResult.Status.UNGEPRUEFT
+                && blindOutcome.results().get(0).message().contains("10") == false
+                && blindOutcome.results().get(0).message().contains("7"), "Blind: " + blindOutcome.results());
+        var blindWrong = TestRunner.run(blindTask, CORRECT.replace("a + b", "a * b"));
+        check(Grading.details(blindTask, blindWrong).contains("Ausgabe weicht ab")
+                && !Grading.details(blindTask, blindWrong).contains("Erwartet"), "Details bei verborgenen Werten");
+        System.out.println("ok  Versteckte Tests fehlen im Schülerpaket (entpackt geprüft), Schalter 'Erwartete Werte weglassen', Gewichte");
+
+        // 2. Notenschema
+        Task graded = new Task(null, "Note", "", "", "", "Main.java", "", List.of());
+        int[][] expect = {{100, 1}, {92, 1}, {91, 2}, {81, 2}, {80, 3}, {67, 3}, {66, 4}, {50, 4}, {49, 5}, {30, 5}, {29, 6}, {0, 6}};
+        for (int[] pair : expect) {
+            check(Grading.suggest(graded, pair[0]) == pair[1], pair[0] + " % ergibt Note " + Grading.suggest(graded, pair[0]));
+        }
+        Task custom = new Task(null, "Note", "", "", "", "Main.java", "", List.of(), "90/75/60/45/20", false);
+        check(Grading.suggest(custom, 91) == 1 && Grading.suggest(custom, 89) == 2 && Grading.suggest(custom, 19) == 6, "Eigenes Schema");
+        check(new Task(null, "x", "", "", "", "Main.java", "", List.of(), "kaputt", false).gradeScheme().isEmpty(), "Ungültiges Schema");
+        System.out.println("ok  Notenschema (Standard 92/81/67/50/30 und eigenes), Punkte nach Gewicht");
+
+        // 3. Duplikate beim Import, Auswertung zwischenspeichern, automatisches Speichern, Statistik
+        Fake teacherEditor = new Fake();
+        var teacherBackend = new LocalFolderBackend(home.resolve("geheim-lehrer"));
+        var teacherPanel = new AtomicReference<SchoolPanel>();
+        Profile teacherProfile = new Profile(Role.LEHRER, "Frau Mustermann");
+        SwingUtilities.invokeAndWait(() -> teacherPanel.set(SchoolPanel.forTest(teacherEditor, teacherBackend, teacherProfile)));
+        TeacherView teacher = teacherPanel.get().teacherView();
+        Task task = newTask();
+        SwingUtilities.invokeAndWait(() -> teacher.saveTask(task));
+        Path inbox = Files.createDirectories(home.resolve("doppelt"));
+        Packages.writeSubmission(new Submission(task.id(), "Anna Beispiel", "Main.java", "class Main { /* alt */ }",
+                "2026-12-01T08:00:00Z"), inbox.resolve("anna-alt.casub"));
+        Packages.writeSubmission(new Submission(task.id(), "Anna Beispiel", "Main.java", CORRECT,
+                "2026-12-01T09:00:00Z"), inbox.resolve("anna-neu.casub"));
+        Packages.writeSubmission(new Submission(task.id(), "Ben Beispiel", "Main.java",
+                CORRECT.replace("return n * n;", "return n + n;"), "2026-12-01T09:30:00Z"), inbox.resolve("ben.casub"));
+        Packages.writeSubmission(new Submission("anderer", "Fremd", "Main.java", CORRECT, ""), inbox.resolve("fremd.casub"));
+        SwingUtilities.invokeAndWait(() -> teacher.importSubmissions(inbox, false, TeacherView.DuplicatePolicy.NEWER));
+        check(teacher.lastImport().equals(new TeacherView.ImportSummary(4, 1, 2, 1)), "Importzusammenfassung: " + teacher.lastImport());
+        check(teacher.lastImport().text().startsWith("4 Dateien, 1 Duplikat, 2 Abgaben"), teacher.lastImport().text());
+        check(teacher.rows().size() == 2 && teacher.rows().get(0).submission.source().equals(CORRECT), "Neuere Abgabe sollte gelten");
+        SwingUtilities.invokeAndWait(() -> teacher.importSubmissions(inbox, false, TeacherView.DuplicatePolicy.OLDER));
+        check(teacher.rows().get(0).submission.source().contains("alt"), "Ältere Abgabe sollte gelten");
+        SwingUtilities.invokeAndWait(() -> teacher.importSubmissions(inbox, false, TeacherView.DuplicatePolicy.BOTH));
+        check(teacher.rows().size() == 3 && teacher.rows().stream().anyMatch(r -> r.submission.student().equals("Anna Beispiel (2)")),
+                "Beide behalten ergibt Name (2): " + teacher.rows().size());
+        check(teacher.rows().stream().anyMatch(r -> r.submission.student().equals("Anna Beispiel")), "Original fehlt");
+        SwingUtilities.invokeAndWait(() -> teacher.importSubmissions(inbox, false, TeacherView.DuplicatePolicy.NEWER));
+        // Falls "Anna (2)" aus dem vorigen Durchlauf stehen bleibt, ist das gewollt (nichts wird still gelöscht)
+        SwingUtilities.invokeAndWait(teacher::evaluateAllNow);
+        check(teacherPanel.get().cache().size() >= 2, "Auswertungen werden nicht zwischengespeichert");
+        check(teacher.statsText().contains("Ø") && teacher.statsText().contains("Noten"), "Statistik: " + teacher.statsText());
+        // Ungespeicherte Eingaben gehen beim Zeilenwechsel nicht verloren
+        SwingUtilities.invokeAndWait(() -> {
+            teacher.select("Anna Beispiel");
+            teacher.typeFeedback("2", "Gut gemacht, aber Kommentare fehlen.");
+            teacher.select("Ben Beispiel");
+        });
+        check(teacherBackend.feedback(task.id(), "Anna Beispiel").map(f -> f.grade().equals("2")
+                && f.comment().startsWith("Gut gemacht")).orElse(false), "Zeilenwechsel hat die Note nicht gespeichert");
+        SwingUtilities.invokeAndWait(() -> {
+            teacher.typeFeedback("", "Kommentar offen beim Rollenwechsel");
+            teacherPanel.get().enter(teacherProfile);   // neue Lehrkraftansicht wie nach "Rolle wechseln"
+        });
+        check(teacherBackend.feedback(task.id(), "Ben Beispiel").map(f -> f.comment().startsWith("Kommentar offen")).orElse(false),
+                "Rollenwechsel hat den Kommentar nicht gespeichert");
+        TeacherView again = teacherPanel.get().teacherView();
+        check(again != teacher && again.rows().size() == teacher.rows().size()
+                && again.rows().stream().allMatch(r -> r.outcome != null), "Auswertung nach Rollenwechsel weg");
+        // Notenvorschläge und Rückmeldung mit Testdetails
+        AtomicReference<Integer> suggested = new AtomicReference<>(0);
+        SwingUtilities.invokeAndWait(() -> suggested.set(again.suggestGrades()));
+        check(suggested.get() >= 1, "Noten vorschlagen: " + suggested.get());
+        Feedback ben = teacherBackend.feedback(task.id(), "Ben Beispiel").orElseThrow();
+        check(ben.grade().equals("4") && ben.points() == 3 && ben.maxPoints() == 5 && ben.details().contains("✘ quadrat(7)"),
+                "Ben: " + ben);
+        Path back = home.resolve("details.caback");
+        SwingUtilities.invokeAndWait(() -> check(again.exportReturn(back, false), "Export"));
+        try (var zip = new java.util.zip.ZipFile(back.toFile())) {
+            String csv = new String(zip.getInputStream(zip.getEntry("uebersicht.csv")).readAllBytes(), StandardCharsets.UTF_8);
+            check(csv.contains("Punkte;Maximal;Prozent;Note") && csv.contains("Ben Beispiel;3;5;3;5;60;4;"), "CSV:\n" + csv);
+        }
+        check(StudentView.feedbackText(Packages.readFeedback(back).stream().filter(f -> f.student().equals("Ben Beispiel"))
+                .findFirst().orElseThrow()).contains("✘ quadrat(7)"), "Schülerfeedback ohne Testdetails");
+        System.out.println("ok  Duplikate (neuere/ältere/beide), Importzusammenfassung, automatisches Speichern, Zwischenspeicher, Noten, CSV");
+
+        // 4. Falscher Klassenname
+        Task nameTask = new Task(null, "Name", "", "", "", "Main.java", "", List.of(
+                new TestSpec("t", TestSpec.Kind.AUSGABE, "", "x", 5000)));
+        var mismatch = TestRunner.run(nameTask, "public class Summe { public static void main(String[] a) { System.out.print(\"x\"); } }");
+        check(!mismatch.compiled() && mismatch.compileError().contains("Main.java") && mismatch.compileError().contains("Summe"),
+                "Klassenname: " + mismatch.compileError());
+        var commented = TestRunner.run(nameTask, "// public class Summe\nclass Hilfe {}\npublic class Main { public static void main(String[] a) { System.out.print(\"x\"); } }");
+        check(commented.compiled() && commented.passed() == 1, "Kommentar darf nicht stören: " + Ui.describe(commented));
+        System.out.println("ok  Falscher Klassenname wird vor dem Kompilieren verständlich erklärt");
+    }
+
+    private static final List<String> NAMES = List.of("Nina Özdemir", "Müller-Weiß", "Bjørn Åkesson", "李", "王", "😀",
+            "a/b", "..\\x", "  Anna  ", "José", "Müller", "Mueller", "CON", "nul", "COM1", "x".repeat(300), "Łukasz");
+
+    private static void namesCheck(Path home) throws Exception {
+        var seen = new java.util.HashSet<String>();
+        for (String name : NAMES) {
+            String safe = LocalFolderBackend.safe(name);
+            check(safe.matches("[A-Za-z0-9_-]{1,80}"), "Kein reines ASCII: \"" + name + "\" -> " + safe);
+            check(!java.util.Set.of("CON", "NUL", "COM1").contains(safe.toUpperCase()), "Reservierter Name: " + safe);
+            if (!name.equals("Müller") && !name.equals("Mueller")) check(seen.add(safe), "Kollision: " + name + " -> " + safe);
+        }
+        check(LocalFolderBackend.safe("Müller-Weiß").equals("Mueller-Weiss"), LocalFolderBackend.safe("Müller-Weiß"));
+        check(LocalFolderBackend.safe("Nina Özdemir").equals("Nina_Oezdemir"), LocalFolderBackend.safe("Nina Özdemir"));
+        check(LocalFolderBackend.safe("Bjørn Åkesson").equals("Bjorn_Akesson"), LocalFolderBackend.safe("Bjørn Åkesson"));
+        check(LocalFolderBackend.safe("José").equals("Jose"), LocalFolderBackend.safe("José"));
+        // Müller und Mueller teilen den Dateinamen: beide müssen getrennt gespeichert werden
+        var backend = new LocalFolderBackend(home.resolve("namen"));
+        for (String name : NAMES) {
+            backend.saveSubmission(new Submission("t1", name, "Main.java", "// " + name, "2026-01-01T00:00:00Z"));
+            backend.saveFeedback(new Feedback("t1", name, "2", "Gut: " + name, 1, 1, ""));
+        }
+        for (String name : NAMES) {
+            check(backend.submission("t1", name).map(s -> s.source().equals("// " + name)).orElse(false), "Abgabe fehlt: " + name);
+            check(backend.feedback("t1", name).map(f -> f.comment().equals("Gut: " + name)).orElse(false), "Rückmeldung fehlt: " + name);
+        }
+        check(backend.submissions("t1").size() == NAMES.size(), "Anzahl Abgaben " + backend.submissions("t1").size());
+        Path zip = home.resolve("namen.caback");
+        Packages.writeFeedback(backend.feedbacks("t1"), newTask(), zip);
+        check(Packages.readFeedback(zip).size() == NAMES.size(), "Rückgabe-ZIP mit gleichen Dateinamen");
+        // Gleiches in einer JVM, deren Dateisystem nur ASCII kennt (Docker, Minimal-Linux)
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        var builder = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), "codeatlas.school.SchoolCheck", "--ascii-fs");
+        builder.environment().put("LC_ALL", "C");
+        builder.environment().put("LANG", "C");
+        builder.redirectErrorStream(true);
+        Process process = builder.start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        check(process.waitFor() == 0 && output.contains("ASCII-OK"), "ASCII-Dateisystem-Lauf:\n" + output);
+        System.out.println("ok  Dateinamen reines ASCII (Umlaute, CJK, Emoji, CON/NUL, lange Namen), Kollisionen, " + output.lines()
+                .filter(line -> line.startsWith("jnu=")).findFirst().orElse("jnu=?"));
+    }
+
+    /** Läuft in einer eigenen JVM mit LC_ALL=C: Dateisystem-Kodierung ASCII. */
+    private static void asciiFileSystemChild() throws Exception {
+        Path dir = Files.createTempDirectory("codeatlas-ascii-");
+        try {
+            var backend = new LocalFolderBackend(dir.resolve("b"));
+            for (String name : NAMES) {
+                backend.saveSubmission(new Submission("t1", name, "Main.java", "// " + name, ""));
+            }
+            for (String name : NAMES) {
+                check(backend.submission("t1", name).map(s -> s.source().equals("// " + name)).orElse(false), "Abgabe fehlt: " + name);
+            }
+            check(backend.submissions("t1").size() == NAMES.size(), "Anzahl " + backend.submissions("t1").size());
+            System.out.println("jnu=" + System.getProperty("sun.jnu.encoding"));
+            System.out.println("ASCII-OK");
+        } finally {
+            TestRunner.deleteTree(dir);
+        }
+    }
+
+    private static void performanceCheck() {
+        Task task = newTask();
+        var submissions = new ArrayList<Submission>();
+        for (int i = 0; i < 28; i++) submissions.add(new Submission(task.id(), "Schüler " + i, "Main.java", CORRECT, ""));
+        long start = System.nanoTime();
+        var done = new java.util.concurrent.atomic.AtomicInteger();
+        var outcomes = Evaluator.evaluate(task, submissions, false, () -> false, index -> done.incrementAndGet());
+        long seconds = (System.nanoTime() - start) / 1_000_000_000L;
+        check(done.get() == 28 && outcomes.stream().allMatch(o -> o != null && o.passed() == 5), "28 Abgaben: " + done.get() + " nach " + (System.nanoTime() - start) / 1_000_000 + " ms: " + outcomes.stream().filter(o -> o == null || o.passed() != 5).map(o -> o == null ? "null" : Ui.describe(o)).limit(2).toList());
+        check(seconds < 60, "28 Abgaben dauern zu lange: " + seconds + " s");
+        // Abbruch und Überspringen nach Zeitlimit
+        Task slow = new Task(null, "Endlos", "", "", "", "Main.java", "", List.of(
+                new TestSpec("a", TestSpec.Kind.AUSGABE, "", "", 1000), new TestSpec("b", TestSpec.Kind.AUSGABE, "", "", 1000),
+                new TestSpec("c", TestSpec.Kind.AUSGABE, "", "", 1000)));
+        String loop = "public class Main { public static void main(String[] a) { while (true) { } } }";
+        long t0 = System.nanoTime();
+        var skipped = Evaluator.evaluate(slow, List.of(new Submission(slow.id(), "E", "Main.java", loop, "")), true, () -> false, i -> { });
+        long skipMs = (System.nanoTime() - t0) / 1_000_000;
+        check(skipped.get(0).results().get(1).status() == TestResult.Status.NICHT_KOMPILIERT && skipMs < 3500,
+                "Überspringen nach Zeitlimit: " + skipMs + " ms " + skipped.get(0).results());
+        var cancel = new java.util.concurrent.atomic.AtomicBoolean();
+        cancel.set(true);
+        var cancelled = Evaluator.evaluate(task, submissions, false, cancel::get, i -> { });
+        check(cancelled.stream().allMatch(java.util.Objects::isNull), "Abbruch sollte nichts mehr starten");
+        System.out.println("ok  28 Abgaben x 5 Tests parallel (" + Evaluator.threads() + " Prozesse): " + seconds
+                + " s; Abbrechen und Überspringen nach Zeitlimit");
+    }
+
     // ---- Archive und Dateinamen ----
 
     private static void archiveSafetyCheck(Path home) throws IOException {
@@ -456,10 +813,6 @@ public class SchoolCheck {
     }
 
     private static void deleteTree(Path root) {
-        try (var paths = Files.walk(root)) {
-            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
-        } catch (IOException ignored) {
-            // egal
-        }
+        TestRunner.deleteTree(root);
     }
 }

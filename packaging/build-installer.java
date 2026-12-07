@@ -20,7 +20,9 @@ import java.util.spi.ToolProvider;
  * (Aufzeichnung per Debug-Schnittstelle) sowie java.desktop (Swing).
  */
 public class BuildInstaller {
-    static final String MODULES = "java.base,java.desktop,java.logging,java.management,jdk.compiler,jdk.jdi,jdk.jdwp.agent,jdk.unsupported";
+    // jdk.localedata: deutsche Zahlen-/Datumsformate (String.format(Locale.GERMAN, ...)) wie im vollen JDK.
+    // java.xml, java.sql: von Schülerprogrammen oft genutzt. Nicht enthalten: java.net.http (+~1 MB, im Unterricht selten).
+    static final String MODULES = "java.base,java.desktop,java.logging,java.management,jdk.compiler,java.xml,java.sql,jdk.localedata,jdk.jdi,jdk.jdwp.agent,jdk.unsupported";
 
     public static void main(String[] args) throws Exception {
         String type = "app-image";

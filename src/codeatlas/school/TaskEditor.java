@@ -2,6 +2,7 @@ package codeatlas.school;
 
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -41,11 +42,17 @@ final class TaskEditor extends JDialog {
     private final JTextArea testInput = Ui.code(4);
     private final JTextArea testExpected = Ui.code(4);
     private final JSpinner testLimit = new JSpinner(new SpinnerNumberModel(TestSpec.DEFAULT_LIMIT_MS, 500, 60_000, 500));
+    private final JSpinner testWeight = new JSpinner(new SpinnerNumberModel(1, 1, TestSpec.MAX_WEIGHT, 1));
+    private final JCheckBox testHidden = new JCheckBox(
+            "Versteckter Test (Eingabe und erwarteter Wert stehen nicht im Schülerpaket)");
+    private final JTextField scheme = Ui.field(14);
+    private final JCheckBox hideExpected = new JCheckBox("Erwartete Werte aller Tests im Schülerpaket weglassen");
     private final JLabel inputLabel = Ui.label("", 12, false, Ui.MUTED);
     private final String id;
     private int current = -1;
     private boolean updating;
     private Task result;
+    private Task snapshot;
 
     private TaskEditor(Window owner, Task existing, Supplier<String> editorSource) {
         super(owner, existing == null ? "Neue Aufgabe" : "Aufgabe bearbeiten", ModalityType.APPLICATION_MODAL);
@@ -59,6 +66,8 @@ final class TaskEditor extends JDialog {
             hints.setText(existing.hints());
             starter.setText(existing.starterCode());
             tests.addAll(existing.tests());
+            scheme.setText(existing.gradeScheme());
+            hideExpected.setSelected(existing.hideExpected());
         } else {
             fileName.setText("Main.java");
         }
@@ -74,12 +83,19 @@ final class TaskEditor extends JDialog {
         var buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         buttons.setBackground(Ui.PANEL);
         var cancel = Ui.button("Abbrechen");
-        cancel.addActionListener(event -> dispose());
+        cancel.addActionListener(event -> cancel());
         var ok = Ui.primary("Speichern");
         ok.addActionListener(event -> accept());
         buttons.add(cancel);
         buttons.add(ok);
         add(buttons, BorderLayout.SOUTH);
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent event) {
+                cancel();
+            }
+        });
         testList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting() && !updating) selectTest(testList.getSelectedIndex());
         });
@@ -89,6 +105,7 @@ final class TaskEditor extends JDialog {
         setMinimumSize(new Dimension(640, 480));
         setLocationRelativeTo(owner);
         if (!tests.isEmpty()) testList.setSelectedIndex(0);
+        snapshot = currentTask();
     }
 
     static Task edit(Component parent, Task existing, Supplier<String> editorSource) {
@@ -98,6 +115,25 @@ final class TaskEditor extends JDialog {
         return dialog.result;
     }
 
+    /** Beim Abbrechen nachfragen, wenn etwas geändert wurde (sonst gehen Eingaben stillschweigend verloren). */
+    private void cancel() {
+        commitCurrent();
+        Task now = currentTask();
+        if (!now.equals(snapshot) && !java.awt.GraphicsEnvironment.isHeadless()) {
+            int choice = javax.swing.JOptionPane.showConfirmDialog(this,
+                    "Es gibt ungespeicherte Änderungen. Wirklich verwerfen?", "Änderungen verwerfen",
+                    javax.swing.JOptionPane.YES_NO_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE);
+            if (choice != javax.swing.JOptionPane.YES_OPTION) return;
+        }
+        dispose();
+    }
+
+    private Task currentTask() {
+        return new Task(id, title.getText(), description.getText(), hints.getText(), starter.getText(),
+                fileName.getText().strip(), due.getText(), new ArrayList<>(tests), scheme.getText(),
+                hideExpected.isSelected());
+    }
+
     private JPanel aufgabeTab() {
         var panel = form();
         row(panel, 0, "Titel", title);
@@ -105,6 +141,13 @@ final class TaskEditor extends JDialog {
         row(panel, 2, "Dateiname (Klasse, z. B. Main.java)", fileName);
         row(panel, 3, "Beschreibung für die Schüler", Ui.scroll(description));
         row(panel, 4, "Hinweise (werden erst auf Wunsch angezeigt)", Ui.scroll(hints));
+        row(panel, 5, "Notenschema: Mindestprozent für Note 1/2/3/4/5, darunter 6 (leer = " + Task.DEFAULT_SCHEME + ")", scheme);
+        var note = Ui.label("Schülerpakete (.catask) sind ZIP-Dateien: sichtbare Tests und ihre erwarteten Werte sind darin lesbar.",
+                11, false, Ui.MUTED);
+        hideExpected.setOpaque(false);
+        hideExpected.setForeground(Ui.MUTED);
+        row(panel, 6, null, hideExpected);
+        row(panel, 7, null, note);
         return panel;
     }
 
@@ -154,6 +197,10 @@ final class TaskEditor extends JDialog {
         row(right, 3, null, Ui.scroll(testInput));
         row(right, 4, "Erwartete Ausgabe bzw. erwarteter Rückgabewert", Ui.scroll(testExpected));
         row(right, 5, "Zeitlimit in Millisekunden", testLimit);
+        row(right, 6, "Gewicht (Punkte, Standard 1)", testWeight);
+        testHidden.setOpaque(false);
+        testHidden.setForeground(Ui.MUTED);
+        row(right, 7, null, testHidden);
         panel.add(right, BorderLayout.CENTER);
         return panel;
     }
@@ -195,7 +242,8 @@ final class TaskEditor extends JDialog {
     private void commitCurrent() {
         if (current < 0 || current >= tests.size()) return;
         var spec = new TestSpec(testName.getText(), (TestSpec.Kind) testKind.getSelectedItem(), testInput.getText(),
-                testExpected.getText(), (Integer) testLimit.getValue());
+                testExpected.getText(), (Integer) testLimit.getValue(), (Integer) testWeight.getValue(),
+                testHidden.isSelected());
         tests.set(current, spec);
         updating = true;
         testNames.set(current, spec.name());
@@ -212,6 +260,8 @@ final class TaskEditor extends JDialog {
         testInput.setEnabled(has);
         testExpected.setEnabled(has);
         testLimit.setEnabled(has);
+        testWeight.setEnabled(has);
+        testHidden.setEnabled(has);
         if (!has) return;
         TestSpec spec = tests.get(index);
         testName.setText(spec.name());
@@ -219,6 +269,8 @@ final class TaskEditor extends JDialog {
         testInput.setText(spec.input());
         testExpected.setText(spec.expected());
         testLimit.setValue(spec.timeLimitMs());
+        testWeight.setValue(spec.weight());
+        testHidden.setSelected(spec.hidden());
     }
 
     private void addTest() {
@@ -248,8 +300,7 @@ final class TaskEditor extends JDialog {
             Ui.error(this, "Aufgabe unvollständig", problem);
             return;
         }
-        result = new Task(id, title.getText(), description.getText(), hints.getText(), starter.getText(),
-                fileName.getText().strip(), due.getText(), tests);
+        result = currentTask();
         dispose();
     }
 
@@ -264,6 +315,9 @@ final class TaskEditor extends JDialog {
             } catch (DateTimeParseException exception) {
                 return "Die Frist muss im Format JJJJ-MM-TT stehen, z. B. 2026-12-18.";
             }
+        }
+        if (Grading.parseScheme(scheme.getText()) == null) {
+            return "Das Notenschema muss fünf absteigende Prozentwerte haben, z. B. " + Task.DEFAULT_SCHEME + ".";
         }
         for (TestSpec test : tests) {
             if (test.kind() == TestSpec.Kind.AUFRUF && test.input().isBlank()) {

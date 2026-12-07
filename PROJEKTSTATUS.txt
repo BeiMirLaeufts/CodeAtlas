@@ -248,6 +248,31 @@ Stand: vollständig offline/dateibasiert. Seitenpanel rechts im Hauptfenster.
     Der Trace-/Debug-Lauf (Code ausführen) hat diesen Schutz weiterhin nicht.
     Tests nehmen Standardpaket oder eigenes Paket an; Aufgaben mit genau einer
     Java-Datei.
+    Nachbesserung 07.12.2026: Der Wächter wird jetzt VOR der Initialisierung der
+    Schülerklasse installiert (vorher liefen static-Blöcke ungeschützt). Das
+    gilt auch für Threads, Shutdown-Hooks und Aufruf-Tests, weil der Manager
+    für die ganze JVM gilt. Zusätzlich gesperrt: System-Properties ändern
+    (Locale.setDefault bleibt erlaubt). checks/SchoolCheck.java enthält
+    Angriffsfälle (static-Block, Thread nach main, Hook, ProcessBuilder im
+    Thread, Socket, Reflection auf System/Guard, System.exit, Dauerläufer).
+    Bekannte Restlücke: System.getProperties() liefert das echte Objekt, das
+    sich ohne Prüfung ändern lässt. Ab JDK 24 gibt es gar keinen Schutz.
+[x] Schulmodus-Nachbesserungen: Versteckte Tests (TestSpec.hidden): Eingabe und
+    erwarteter Wert stehen nicht im Schülerpaket (.catask), die Lehrkraft
+    behält die volle Aufgabe lokal; Schalter „Erwartete Werte weglassen“.
+    Pakete sind ZIP-Dateien, sichtbare Tests bleiben lesbar. Gewicht je Test,
+    Punkte/Prozent, Notenschema (Standard 92/81/67/50/30), „Noten
+    vorschlagen“, Klassenstatistik, CSV mit Punkten. Rückmeldung enthält
+    Testdetails. Doppelte Abgaben: Nachfrage (neuere/ältere/beide), Import-
+    zusammenfassung. Dateinamen reines ASCII (Umlaute transliteriert, Kollisionen
+    mit Suffix, echter Name in der Datei). Auswertung parallel (max. 4),
+    abbrechbar, optional Überspringen nach Zeitlimit; Ergebnisse überleben
+    den Rollenwechsel; Noten/Kommentar werden beim Zeilenwechsel gespeichert.
+    Klassenname passt nicht zum Dateinamen: verständliche Meldung.
+    Messung: 28 Abgaben x 5 Tests in ca. 21 s auf 4 Kernen.
+    OFFEN: Schüler und Lehrkraft auf demselben Nutzerkonto teilen
+    ~/.codeatlas/school (volle Aufgabe dort lesbar); die Schüleransicht zeigt
+    Verstecktes trotzdem nie an.
 
 [x] Theorie: checks/TheoryCheck.java (Logik, 85 000+ Einzelprüfungen:
     NEA→DEA-Äquivalenz an allen Wörtern bis Länge 6, Minimierung, Regex gegen

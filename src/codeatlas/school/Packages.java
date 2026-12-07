@@ -31,8 +31,10 @@ public final class Packages {
 
     public static void writeTask(Task task, Path target) throws IOException {
         try (var out = new ZipOutputStream(Files.newOutputStream(target), StandardCharsets.UTF_8)) {
-            put(out, "aufgabe.properties", task.toText());
-            if (!task.starterCode().isEmpty()) put(out, "startcode/" + task.fileName(), task.starterCode());
+            // Schülerfassung: versteckte Tests ohne Inhalt, optional ohne erwartete Werte.
+            Task shared = task.forStudents();
+            put(out, "aufgabe.properties", shared.toText());
+            if (!shared.starterCode().isEmpty()) put(out, "startcode/" + shared.fileName(), shared.starterCode());
         }
     }
 
@@ -82,11 +84,18 @@ public final class Packages {
 
     public static void writeFeedback(List<Feedback> feedbacks, Task task, Path target) throws IOException {
         try (var out = new ZipOutputStream(Files.newOutputStream(target), StandardCharsets.UTF_8)) {
-            var csv = new StringBuilder("Schüler;Bestanden;Gesamt;Note;Kommentar\n");
+            var csv = new StringBuilder("Schüler;Bestanden;Gesamt;Punkte;Maximal;Prozent;Note;Kommentar\n");
+            var used = new java.util.HashSet<String>();
             for (Feedback feedback : feedbacks) {
-                put(out, LocalFolderBackend.safe(feedback.student()) + ".cafeedback", feedback.toText());
+                String base = LocalFolderBackend.safe(feedback.student());
+                String entryName = base;
+                for (int n = 2; !used.add(entryName.toLowerCase(java.util.Locale.ROOT)); n++) entryName = base + "-" + n;
+                put(out, entryName + ".cafeedback", feedback.toText());
                 csv.append(cell(feedback.student())).append(';').append(feedback.passed()).append(';')
-                        .append(feedback.total()).append(';').append(cell(feedback.grade())).append(';')
+                        .append(feedback.total()).append(';').append(feedback.points()).append(';')
+                        .append(feedback.maxPoints()).append(';')
+                        .append(String.format(java.util.Locale.GERMAN, "%.0f", Grading.percent(feedback.points(), feedback.maxPoints())))
+                        .append(';').append(cell(feedback.grade())).append(';')
                         .append(cell(feedback.comment())).append('\n');
             }
             put(out, "uebersicht.csv", "﻿" + csv);

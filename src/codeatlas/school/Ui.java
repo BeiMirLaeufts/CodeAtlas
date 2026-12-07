@@ -136,7 +136,7 @@ final class Ui {
         var text = new StringBuilder();
         int number = 1;
         for (TestResult result : outcome.results()) {
-            text.append(result.passed() ? "✔ " : "✘ ").append("Test ").append(number++).append(": ")
+            text.append(result.passed() ? "✔ " : result.status() == TestResult.Status.UNGEPRUEFT ? "• " : "✘ ").append("Test ").append(number++).append(": ")
                     .append(result.name()).append(" – ").append(result.status()).append('\n');
             if (!result.passed()) {
                 for (String line : result.message().split("\n")) text.append("    ").append(line).append('\n');

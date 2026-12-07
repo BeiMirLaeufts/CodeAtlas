@@ -54,11 +54,29 @@ public final class TestRunner {
         return run(task, task.fileName(), source);
     }
 
+    /** Steuerung für Massenauswertungen: Abbruch von außen und optionales Überspringen nach einem Zeitlimit. */
+    public record Options(java.util.function.BooleanSupplier cancelled, boolean skipAfterTimeout, boolean blindMode) {
+        public static final Options NONE = new Options(() -> false, false, false);
+
+        public Options(java.util.function.BooleanSupplier cancelled, boolean skipAfterTimeout) {
+            this(cancelled, skipAfterTimeout, false);
+        }
+
+        /** Ohne erwartete Werte (Schülerfassung): Ausgaben werden nur gezeigt, nicht bewertet. */
+        public static Options blind() {
+            return new Options(() -> false, false, true);
+        }
+    }
+
     public static Outcome run(Task task, String fileName, String source) {
+        return run(task, fileName, source, Options.NONE);
+    }
+
+    public static Outcome run(Task task, String fileName, String source, Options options) {
         Path temp = null;
         try {
             temp = Files.createTempDirectory("codeatlas-tests-");
-            return runIn(temp, task, fileName, source);
+            return runIn(temp, task, fileName, source, options);
         } catch (IOException | URISyntaxException exception) {
             return new Outcome("Die Tests konnten nicht vorbereitet werden: " + exception.getMessage(), List.of(), false);
         } finally {
@@ -66,7 +84,7 @@ public final class TestRunner {
         }
     }
 
-    private static Outcome runIn(Path temp, Task task, String fileName, String source)
+    private static Outcome runIn(Path temp, Task task, String fileName, String source, Options options)
             throws IOException, URISyntaxException {
         if (!fileName.matches(Task.FILE_PATTERN)) {
             return new Outcome("Der Dateiname \"" + fileName + "\" ist kein gültiger Java-Klassenname.", List.of(), false);
@@ -75,6 +93,8 @@ public final class TestRunner {
         if (compiler == null) {
             return new Outcome("Zum Testen wird ein vollständiges JDK 21 benötigt (kein Compiler gefunden).", List.of(), false);
         }
+        String mismatch = classNameProblem(fileName, source);
+        if (mismatch != null) return new Outcome(mismatch, List.of(), false);
         Path sources = Files.createDirectory(temp.resolve("src"));
         Path classes = Files.createDirectory(temp.resolve("classes"));
         String className = fileName.substring(0, fileName.length() - 5);
@@ -88,7 +108,15 @@ public final class TestRunner {
         var results = new ArrayList<TestResult>();
         boolean sandbox = true;
         int index = 0;
+        boolean skipRest = false;
         for (TestSpec test : task.tests()) {
+            if (skipRest || options.cancelled().getAsBoolean()) {
+                results.add(new TestResult(test.name(), TestResult.Status.NICHT_KOMPILIERT,
+                        skipRest ? "Übersprungen, weil ein früherer Test das Zeitlimit überschritten hat."
+                                : "Abgebrochen.", "", ""));
+                index++;
+                continue;
+            }
             String mainClass = prefix + className;
             if (test.kind() == TestSpec.Kind.AUFRUF) {
                 String harness = "CaTestCall" + index;
@@ -117,10 +145,31 @@ public final class TestRunner {
             }
             Execution run = execute(temp, classes, launcher, mainClass, test);
             sandbox &= run.sandbox();
-            results.add(judge(test, run));
+            results.add(judge(test, run, options.blindMode()));
+            if (run.timedOut() && options.skipAfterTimeout()) skipRest = true;
             index++;
         }
         return new Outcome("", results, sandbox);
+    }
+
+    private static final Pattern PUBLIC_TYPE = Pattern.compile(
+            "(?m)^\\s*public\\s+(?:(?:final|abstract|sealed|strictfp|non-sealed)\\s+)*(?:class|interface|enum|record)\\s+(\\w+)");
+
+    /** Prüft vor dem Kompilieren, ob die öffentliche Klasse zum Dateinamen passt, und erklärt sonst den Fehler. */
+    static String classNameProblem(String fileName, String source) {
+        String expected = fileName.substring(0, fileName.length() - 5);
+        Matcher matcher = PUBLIC_TYPE.matcher(stripComments(source));
+        if (matcher.find() && !matcher.group(1).equals(expected)) {
+            return "Die Aufgabe erwartet die Datei " + fileName + " mit der Klasse " + expected
+                    + ", in deinem Code heißt die öffentliche Klasse aber " + matcher.group(1) + ".\n"
+                    + "Benenne die Klasse in " + expected + " um (public class " + expected + "), "
+                    + "damit die Tests sie finden. Eine öffentliche Klasse muss immer so heißen wie ihre Datei.";
+        }
+        return null;
+    }
+
+    private static String stripComments(String source) {
+        return source.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("(?m)//.*$", "");
     }
 
     // ---- Kompilieren ----
@@ -266,7 +315,7 @@ public final class TestRunner {
 
     // ---- Bewerten ----
 
-    private static TestResult judge(TestSpec test, Execution run) {
+    private static TestResult judge(TestSpec test, Execution run, boolean blind) {
         String expected = test.expected();
         if (run.timedOut()) {
             return new TestResult(test.name(), TestResult.Status.ZEITLIMIT,
@@ -283,6 +332,11 @@ public final class TestRunner {
             String reason = run.stderr().isEmpty() ? "Das Programm wurde mit Code " + run.exit() + " beendet."
                     : "Das Programm ist mit einem Fehler beendet:\n" + firstLines(run.stderr(), 6);
             return new TestResult(test.name(), TestResult.Status.FEHLER, reason, expected, run.stdout());
+        }
+        if (blind) {
+            return new TestResult(test.name(), TestResult.Status.UNGEPRUEFT,
+                    "Dein Programm hat ausgegeben:\n" + (run.stdout().isBlank() ? "(nichts)" : shorten(run.stdout().strip())),
+                    "", run.stdout());
         }
         String want = normalize(expected);
         String got = normalize(run.stdout());
@@ -319,11 +373,26 @@ public final class TestRunner {
         return String.join("\n", lines) + (text.lines().count() > count ? "\n…" : "");
     }
 
-    private static void deleteTree(Path root) {
+    /** Löscht einen Ordner samt Inhalt; hartnäckige Dateien (Windows hält sie kurz fest) mit Wiederholung. */
+    static void deleteTree(Path root) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            try (var paths = Files.walk(root)) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+                return;
+            } catch (IOException | RuntimeException ignored) {
+                try {
+                    Thread.sleep(100L * (attempt + 1));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        // Letzte Rettung: beim Beenden löschen (Eltern zuerst eintragen, sie werden zuletzt gelöscht).
         try (var paths = Files.walk(root)) {
-            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
-        } catch (IOException ignored) {
-            // Temporärer Ordner bleibt im Zweifel liegen; der Betriebssystem-Temp wird regelmäßig geleert.
+            paths.forEach(path -> path.toFile().deleteOnExit());
+        } catch (IOException | RuntimeException ignored) {
+            root.toFile().deleteOnExit();
         }
     }
 }
