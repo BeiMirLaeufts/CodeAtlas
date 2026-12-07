@@ -16,7 +16,8 @@ AKTUELL AUSPROBIEREN
 3. Im geladenen BFS-Beispiel auf „Code ausführen“ klicken.
 4. Über „Weiter“, „Zurück“ und die Zeitleiste zwischen Zuständen wechseln.
    Im Tab „Strukturen“ stehen Queue, Stack und unterstützte Sammlungen.
-   „Testgraph“ öffnet die Eingabe für Knoten, Kanten und Startknoten.
+   „Testgraph“ öffnet den grafischen Graph-Editor, „Graphrollen …“ die
+   Zuordnung eigener Variablen zur Graphansicht.
 5. Als Experiment queue.remove() durch ((Deque<String>) queue).removeLast()
    ersetzen und neu ausführen. Die Besuchsreihenfolge ändert sich.
 
@@ -123,6 +124,28 @@ UMGESETZT – Editor, Mehrdatei-Projekte, Schülerfreundlichkeit
     (Ansicht ▾), Tastaturbedienung der Zeitleiste.
     Neue Klassen: ProjectPane, EditorMenus, EditorText, FindBar, ProblemsPane,
     StepNavigator (ui); RunRequest, ErrorExplainer (trace); Problem (model).
+[x] Grafischer Graph-Editor („Testgraph“): Klick auf freie Fläche legt Knoten
+    an, Ziehen verschiebt, Umschalt+Ziehen (oder Modus „Kante ziehen“) legt
+    Kanten an, Doppelklick benennt Knoten um bzw. setzt Kantengewichte, Entf
+    und Rechtsklick-Menü löschen, Startknoten, gerichtet/ungerichtet,
+    Richtung umkehren. Text-Import/-Export (Zeilen gerichtet/start/knoten/
+    kante, Positionen und Gewichte) im Editor und als Datei.
+[x] Gewichtete Kanten (A-B:7) und Knotenpositionen in GraphSpec; Graph-API
+    um edges(), weight(), directed() und Graph.Edge ergänzt.
+[x] Freie Graphrollen (Dialog „Graphrollen …“): Knotenmenge, Kanten
+    (Kantenliste, Adjazenzliste, Adjazenzmatrix), aktueller Knoten/Kante,
+    besucht, Warteschlange/Stack, Wert am Knoten (Distanz), markierte Kanten.
+    Variablen und Felder (this.feld, Klasse.feld) sind wählbar. Ohne Zuordnung
+    erkennt „automatisch“ übliche Namen (node, visited, queue, dist, tree …).
+    Die Graphansicht zeichnet dann den Graphen aus dem Programm.
+    Gespeichert pro Datei in Name.java.atlas neben der Datei (zusammen mit dem
+    Testgraphen); Standardwerte erzeugen keine Datei.
+[x] Aufzeichnung liest zusätzlich Map (Hash/LinkedHash/Tree), PriorityQueue,
+    List.of, verschachtelte Sammlungen und 2D-Arrays inline sowie Objekte
+    eigener Klassen als Klasse{feld=wert}. Neue Ansicht „Map“.
+[x] Neue Beispiele mit passendem Testgraphen: Dijkstra, topologische
+    Sortierung (Kahn, mit Zykluserkennung), Zusammenhangskomponenten,
+    Kruskal, Prim.
 
 GEPRÜFT
 [x] Linux: java packaging/build-installer.java --selftest baut ein app-image
@@ -208,6 +231,19 @@ GRENZEN DIESER VERSION
   bis eine freie Zuordnung von Knoten- und Kantenfeldern verfügbar ist.
 - Die Graphansicht übernimmt node und visited aus den Beispielen.
   Kanten werden markiert, wenn der Code Nachbarn über die Graph-API liest.
+  aus codeatlas.lesson; eigene Graphklassen werden über „Graphrollen …“
+  zugeordnet. Gelesen wird nur der oberste Stack-Frame (Locals, this-Felder,
+  statische Felder der Klasse); Variablen anderer Frames sind nicht wählbar.
+- Der Programmgraph hat höchstens 60 Knoten und wird auf einem Kreis
+  angeordnet; Sammlungen zeigen nur die ersten 30 Einträge. Verweise auf
+  Knotenobjekte werden über Namensfelder (name, label, id, key, value …)
+  erkannt, Objekttiefe 3. TreeSet, Schleifen (Kanten zu sich selbst) und
+  Mehrfachkanten werden nicht dargestellt.
+- Der Editor kennt höchstens 26 Knoten (Namen A–Z, danach K27 …) und
+  ganzzahlige Gewichte bis ±9999.
+- Die Graphansicht erkennt ohne Zuordnung node, visited, queue, dist usw.
+  nach Namen. Kanten werden markiert, wenn der Code Nachbarn über die
+  Graph-API liest.
 - Aufzeichnung des Hauptthreads. Momentaufnahmen entstehen auf Zeilenebene.
   Sammlungen werden als begrenzte Vorschau angezeigt. Rückwärts navigiert
   durch die gespeicherten Zustände eines Laufs.
@@ -237,6 +273,9 @@ OFFEN
 [ ] Eingabe ist vorab festgelegt (kein interaktives Scanner-Fenster während des
     Laufs). Haltepunkte springen in der Zeitleiste, stoppen die Aufzeichnung nicht.
     Tabs lassen sich nur über „Projekt ▾“ schließen (Datei entfernen).
+[ ] Mehrdatei-Projekte.
+[ ] Graphrollen: Variablen aus tieferen Stack-Frames, TreeSet, Mehrfachkanten,
+    manuelle Knotenpositionen auch für den Programmgraphen.
 [ ] SQLite-Bereich mit Tabellen und nachvollziehbaren Zwischenergebnissen.
 [ ] Schulmodus, GitHub-Anbindung: Anmeldung (OAuth Device Flow oder
     Personal Access Token) und ein GitHubBackend hinter SchoolBackend. Vorschlag:
@@ -268,3 +307,9 @@ OFFEN
              Eingabe für System.in, deutsche Fehlererklärungen, Hell/Dunkel,
              Beamer-Skalierung, Tastenkürzel. Neue Tests ProjectCheck,
              EditorCheck, ProjectUiCheck in Build.java --check.
+07.12.2026 – Paket Graphen: grafischer Graph-Editor mit Text-Import/-Export,
+             gewichtete Kanten, frei zuordenbare Graphrollen (pro Datei
+             gespeichert), Aufzeichnung von Maps/Objekten/verschachtelten
+             Sammlungen, Beispiele Dijkstra, topologische Sortierung,
+             Zusammenhangskomponenten, Kruskal und Prim. Neue Abnahmetests
+             checks/GraphCheck.java und checks/GraphUiCheck.java.

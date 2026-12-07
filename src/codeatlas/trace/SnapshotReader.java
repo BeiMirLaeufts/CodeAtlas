@@ -34,6 +34,8 @@ final class SnapshotReader {
     private static final int MAX_ITEMS = 30;
     private static final int MAX_OBJECTS = 120;
     private static final int MAX_GRID = 16;
+    private static final int MAX_INLINE_DEPTH = 2;
+    private int inlineDepth;
 
     /** Objects of the student's own classes found during one capture, in discovery order. */
     private final Map<Long, HeapObject> heap = new LinkedHashMap<>();
@@ -494,8 +496,16 @@ final class SnapshotReader {
             }
             if (userObject(object)) {
                 register(object);
+            } else if (inlineDepth < MAX_INLINE_DEPTH && !object.referenceType().name().startsWith("codeatlas.lesson.")) {
+                String inline = inlineCollection(object);
+                if (inline != null) {
+                    return inline;
+                }
             }
             String fullName = object.referenceType().name();
+            if (fullName.startsWith("codeatlas.lesson.Graph$")) {
+                return lessonValue(object);
+            }
             String simple = fullName.substring(Math.max(fullName.lastIndexOf('.'), fullName.lastIndexOf('$')) + 1);
             if (simple.isEmpty() || Character.isDigit(simple.charAt(0))) {
                 simple = fullName.substring(fullName.lastIndexOf('.') + 1);
@@ -503,6 +513,35 @@ final class SnapshotReader {
             return simple + " #" + object.uniqueID();
         }
         return Objects.toString(value, "null");
+    }
+
+    /** Verschachtelte Sammlungen erscheinen als [a, b] bzw. {k=v}; null, wenn der Wert keine Sammlung ist. */
+    private String inlineCollection(ObjectReference object) {
+        inlineDepth++;
+        try {
+            Variable nested = readSafely("", object.referenceType().name(), object);
+            if (!nested.collection()) {
+                return null;
+            }
+            return nested.kind() == Kind.MAP ? nested.value() : "[" + String.join(", ", nested.items()) + "]";
+        } catch (RuntimeException unreadable) {
+            return null;
+        } finally {
+            inlineDepth--;
+        }
+    }
+
+    /** Die Werte der Lehr-API (z. B. Graph.Edge) erscheinen als Edge{from="A", to="B", weight=7}. */
+    private String lessonValue(ObjectReference object) {
+        String fullName = object.referenceType().name();
+        var parts = new ArrayList<String>();
+        for (var field : object.referenceType().fields()) {
+            if (field.isStatic() || field.isSynthetic()) continue;
+            Value value = object.getValue(field);
+            parts.add(field.name() + "=" + (value instanceof ObjectReference reference && !scalar(reference)
+                    && !(reference instanceof StringReference) ? "…" : describe(value)));
+        }
+        return fullName.substring(fullName.lastIndexOf('$') + 1) + "{" + String.join(", ", parts) + "}";
     }
 
     private static int number(Value value) {

@@ -27,6 +27,8 @@ final class EditorMenus {
     private final Container themeRoot;
     private final ProjectPane project;
     private final BooleanSupplier confirmReplace;
+    /** Wird mit dem Pfad einer geöffneten/gespeicherten Einzeldatei aufgerufen, mit null bei Ordnern. */
+    java.util.function.Consumer<Path> pathListener = path -> { };
     private final Consumer<String> after;
 
     /**
@@ -79,12 +81,14 @@ final class EditorMenus {
         try {
             if (Files.isDirectory(path)) {
                 project.loadFolder(path);
+                pathListener.accept(null);
                 after.accept("Projektordner geöffnet");
             } else {
                 String name = path.getFileName().toString();
                 if (!name.endsWith(".java")) throw new IOException("Bitte eine .java-Datei oder einen Ordner wählen.");
                 String source = Files.readString(path, StandardCharsets.UTF_8);
                 project.loadSingle(name, source.startsWith("﻿") ? source.substring(1) : source);
+                pathListener.accept(path);
                 after.accept("Datei geöffnet");
             }
         } catch (IOException exception) {
@@ -125,6 +129,7 @@ final class EditorMenus {
         String name = path.getFileName().toString();
         if (!name.equals(project.currentPath())) project.renameSingle(name);
         project.markSaved();
+        pathListener.accept(path);
         after.accept("Datei gespeichert");
     }
 
