@@ -72,18 +72,34 @@ public final class Trace {
         }
     }
 
+    /** file is the project-relative path of the source file the line belongs to ("" when unknown). */
     public record Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph,
-                       List<HeapObject> heap, List<Frame> frames, List<Variable> statics) {
+                       List<HeapObject> heap, List<Frame> frames, List<Variable> statics, String file) {
         public Step {
             callStack = List.copyOf(callStack);
             variables = List.copyOf(variables);
             heap = List.copyOf(heap);
             frames = List.copyOf(frames);
             statics = List.copyOf(statics);
+            file = file == null ? "" : file;
+        }
+
+        public Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph,
+                    List<HeapObject> heap, List<Frame> frames, List<Variable> statics) {
+            this(line, method, callStack, variables, graph, heap, frames, statics, "");
+        }
+
+        public Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph,
+                    String file) {
+            this(line, method, callStack, variables, graph, List.of(), List.of(), List.of(), file);
         }
 
         public Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph) {
-            this(line, method, callStack, variables, graph, List.of(), List.of(), List.of());
+            this(line, method, callStack, variables, graph, List.of(), List.of(), List.of(), "");
+        }
+
+        public Step withFile(String path) {
+            return new Step(line, method, callStack, variables, graph, heap, frames, statics, path);
         }
 
         public HeapObject object(long id) {
@@ -95,9 +111,14 @@ public final class Trace {
         }
     }
 
-    public record Result(List<Step> steps, String output, String message) {
+    public record Result(List<Step> steps, String output, String message, List<Problem> problems) {
         public Result {
             steps = List.copyOf(steps);
+            problems = List.copyOf(problems);
+        }
+
+        public Result(List<Step> steps, String output, String message) {
+            this(steps, output, message, List.of());
         }
     }
 }

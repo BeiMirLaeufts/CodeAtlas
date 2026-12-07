@@ -1,6 +1,7 @@
 package codeatlas.trace;
 
 import codeatlas.model.GraphSpec;
+import codeatlas.model.Problem;
 import codeatlas.model.Trace.Result;
 import codeatlas.model.Trace.Step;
 import com.sun.jdi.AbsentInformationException;
@@ -26,6 +27,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
@@ -51,6 +53,11 @@ public final class TraceRunner {
     }
 
     public Result run(String source, String fileName, GraphSpec graph) {
+        return run(RunRequest.single(source, fileName, graph));
+    }
+
+    public Result run(RunRequest request) {
+        var graph = request.graph();
         var steps = new ArrayList<Step>();
         var stdout = new Output();
         var stderr = new Output();
@@ -59,14 +66,16 @@ public final class TraceRunner {
         VirtualMachine vm = null;
         Thread outThread = null;
         Thread errThread = null;
+        var findings = new Findings();
         try {
             temp = Files.createTempDirectory("codeatlas-");
-            var compilation = new SourceCompiler().compile(source, fileName, temp);
+            var compilation = new SourceCompiler().compile(request.files(), request.mainFile(), temp);
             if (stopped) {
                 return new Result(List.of(), "", "Lauf angehalten.");
             }
             if (!compilation.error().isEmpty()) {
-                return new Result(List.of(), compilation.error(), "Java konnte den Code nicht kompilieren.");
+                return new Result(List.of(), compilation.error(), "Java konnte den Code nicht kompilieren.",
+                        compilation.problems());
             }
             var connector = Bootstrap.virtualMachineManager().defaultConnector();
             var arguments = connector.defaultArguments();
@@ -76,11 +85,11 @@ public final class TraceRunner {
             process = vm.process();
             outThread = Thread.ofVirtual().start(() -> stdout.drain(process.getInputStream()));
             errThread = Thread.ofVirtual().start(() -> stderr.drain(process.getErrorStream()));
-            process.getOutputStream().close();
+            feedInput(process, request.input());
             if (stopped) {
                 return new Result(steps, "", "Lauf angehalten.");
             }
-            message = collect(vm, compilation.entryClass(), fileName, steps);
+            message = collect(vm, compilation.entryClass(), request.files().keySet(), steps, findings);
         } catch (Exception exception) {
             message = stopped ? "Lauf angehalten." : "Lauf fehlgeschlagen: " + exception.getMessage();
         } finally {
@@ -116,7 +125,40 @@ public final class TraceRunner {
         if (!errors.isBlank()) {
             output += (output.isBlank() ? "" : "\n") + errors;
         }
-        return new Result(steps, output, message);
+        return new Result(steps, output, message, problems(findings, stderr.text(), steps));
+    }
+
+    /** Schreibt die Eingabe für System.in und schließt den Strom, damit Scanner ein Ende der Eingabe sieht. */
+    private static void feedInput(Process child, String input) {
+        try (var stream = child.getOutputStream()) {
+            if (!input.isEmpty()) {
+                stream.write((input.endsWith("\n") ? input : input + "\n").getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (IOException ignored) {
+            // The program may end without reading its input.
+        }
+    }
+
+    private static final class Findings {
+        String exceptionType = "";
+        String file = "";
+        int line;
+        boolean timeLimit;
+        boolean stepLimit;
+    }
+
+    private List<Problem> problems(Findings findings, String stderr, List<Step> steps) {
+        var found = new ArrayList<Problem>();
+        if (!findings.exceptionType.isEmpty()) {
+            var parsed = ErrorExplainer.parseStackTrace(stderr);
+            String detail = parsed.type().equals(findings.exceptionType) ? parsed.detail() : "";
+            found.add(ErrorExplainer.runtime(findings.exceptionType, detail, findings.file, findings.line));
+        } else if (findings.stepLimit || findings.timeLimit) {
+            Step last = steps.isEmpty() ? null : steps.getLast();
+            found.add(ErrorExplainer.limit(findings.timeLimit, last == null ? 0 : last.callStack().size(),
+                    last == null ? "" : last.file(), last == null ? 0 : last.line()));
+        }
+        return found;
     }
 
     /**
@@ -127,7 +169,8 @@ public final class TraceRunner {
         return LAUNCHER_NOTICE.matcher(text).replaceAll("");
     }
 
-    private String collect(VirtualMachine vm, String entryClass, String fileName, List<Step> steps)
+    private String collect(VirtualMachine vm, String entryClass, Set<String> paths, List<Step> steps,
+                           Findings findings)
             throws InterruptedException, AbsentInformationException, IncompatibleThreadStateException {
         var requests = vm.eventRequestManager();
         var prepare = requests.createClassPrepareRequest();
@@ -138,6 +181,11 @@ public final class TraceRunner {
         exceptionRequest.setSuspendPolicy(EventRequest.SUSPEND_ALL);
         exceptionRequest.enable();
         var reader = new SnapshotReader();
+        var names = new java.util.HashSet<String>();
+        for (String path : paths) {
+            names.add(path.substring(path.lastIndexOf('/') + 1));
+        }
+        boolean multi = paths.size() > 1;
         String runtimeError = null;
         boolean mainFound = false;
         long deadline = System.nanoTime() + TIME_LIMIT.toNanos();
@@ -167,17 +215,23 @@ public final class TraceRunner {
                         }
                         step.setSuspendPolicy(EventRequest.SUSPEND_ALL);
                         step.enable();
-                        steps.add(reader.capture(first.thread(), vm, fileName));
+                        steps.add(reader.capture(first.thread(), vm, names).withFile(
+                                fileOf(first.location(), paths)));
                     } else if (event instanceof StepEvent next) {
-                        if (isSource(next, fileName)) {
-                            steps.add(reader.capture(next.thread(), vm, fileName));
+                        if (isSource(next, names)) {
+                            steps.add(reader.capture(next.thread(), vm, names).withFile(
+                                    fileOf(next.location(), paths)));
                             if (steps.size() >= MAX_STEPS) {
+                                findings.stepLimit = true;
                                 return "Schrittlimit erreicht. Die ersten " + MAX_STEPS + " Schritte sind verfügbar.";
                             }
                         }
                     } else if (event instanceof ExceptionEvent failure) {
-                        runtimeError = "Java-Ausnahme: " + failure.exception().referenceType().name()
-                                + (failure.location().lineNumber() > 0 ? " · Zeile " + failure.location().lineNumber() : "");
+                        findings.exceptionType = failure.exception().referenceType().name();
+                        locateFailure(failure, names, paths, findings);
+                        runtimeError = "Java-Ausnahme: " + findings.exceptionType
+                                + (findings.line > 0 ? " · " + (multi ? findings.file + " · " : "")
+                                + "Zeile " + findings.line : "");
                     } else if (event instanceof VMDisconnectEvent) {
                         return finished(steps, mainFound, runtimeError);
                     }
@@ -187,12 +241,51 @@ public final class TraceRunner {
         } catch (VMDisconnectedException ignored) {
             return stopped ? "Lauf angehalten." : finished(steps, mainFound, runtimeError);
         }
+        findings.timeLimit = !stopped;
         return stopped ? "Lauf angehalten." : "Zeitlimit von " + TIME_LIMIT.toSeconds() + " Sekunden erreicht.";
     }
 
-    private boolean isSource(StepEvent event, String fileName) {
+    /** Sucht den obersten Stapelrahmen im Projektcode: Dort steht die Zeile, die der Schüler sehen soll. */
+    private void locateFailure(ExceptionEvent failure, Set<String> names, Set<String> paths, Findings findings) {
         try {
-            return event.location().lineNumber() > 0 && event.location().sourceName().equals(fileName);
+            var frames = failure.thread().frames(0, Math.min(failure.thread().frameCount(), 200));
+            for (var frame : frames) {
+                var location = frame.location();
+                if (location.lineNumber() > 0 && names.contains(location.sourceName())) {
+                    findings.file = fileOf(location, paths);
+                    findings.line = location.lineNumber();
+                    return;
+                }
+            }
+        } catch (AbsentInformationException | IncompatibleThreadStateException | RuntimeException ignored) {
+            // Without an own frame the error is still reported, just without a line.
+        }
+    }
+
+    /** Pfad der Projektdatei zu einer Position: erst über den Klassennamen, sonst über den Dateinamen. */
+    private static String fileOf(com.sun.jdi.Location location, Set<String> paths) {
+        String type = location.declaringType().name();
+        int inner = type.indexOf('$');
+        String byClass = (inner >= 0 ? type.substring(0, inner) : type).replace('.', '/') + ".java";
+        if (paths.contains(byClass)) {
+            return byClass;
+        }
+        try {
+            String name = location.sourceName();
+            for (String path : paths) {
+                if (path.equals(name) || path.endsWith("/" + name)) {
+                    return path;
+                }
+            }
+        } catch (AbsentInformationException ignored) {
+            // Fall through to an unknown file.
+        }
+        return "";
+    }
+
+    private boolean isSource(StepEvent event, Set<String> names) {
+        try {
+            return event.location().lineNumber() > 0 && names.contains(event.location().sourceName());
         } catch (AbsentInformationException ignored) {
             return false;
         }

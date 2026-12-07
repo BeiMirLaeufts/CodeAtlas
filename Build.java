@@ -30,6 +30,9 @@ public class Build {
                 test(classpath, "codeatlas.ui.StructuresCheck");
                 test(classpath, "codeatlas.school.SchoolCheck");
                 test(classpath, "codeatlas.ui.SchoolWorkbenchCheck");
+                test(classpath, "ProjectCheck");
+                test(classpath, "codeatlas.ui.EditorCheck");
+                test(classpath, "codeatlas.ui.ProjectUiCheck");
             }
             Files.move(archive, build.resolve("CodeAtlas.jar"), StandardCopyOption.REPLACE_EXISTING);
             System.out.println("Erstellt: build/CodeAtlas.jar");

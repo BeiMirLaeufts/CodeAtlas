@@ -40,6 +40,12 @@ final class SnapshotReader {
 
     Step capture(ThreadReference thread, VirtualMachine vm, String fileName)
             throws AbsentInformationException, IncompatibleThreadStateException {
+        return capture(thread, vm, java.util.Set.of(fileName));
+    }
+
+    /** sourceNames: einfache Dateinamen aller Projektdateien (mehrere bei Mehrdatei-Projekten). */
+    Step capture(ThreadReference thread, VirtualMachine vm, java.util.Set<String> sourceNames)
+            throws AbsentInformationException, IncompatibleThreadStateException {
         heap.clear();
         List<StackFrame> frames = thread.frames();
         StackFrame frame = frames.getFirst();
@@ -53,8 +59,10 @@ final class SnapshotReader {
         for (int index = 0; index < frames.size(); index++) {
             StackFrame entry = frames.get(index);
             try {
-                if (entry.location().sourceName().equals(fileName)) {
-                    callStack.add(entry.location().method().name() + "() · Z. " + entry.location().lineNumber());
+                if (sourceNames.contains(entry.location().sourceName())) {
+                    String owner = sourceNames.size() > 1
+                            ? entry.location().declaringType().name().replaceAll("^.*\\.", "") + "." : "";
+                    callStack.add(owner + entry.location().method().name() + "() · Z. " + entry.location().lineNumber());
                     var entryLocals = new ArrayList<Variable>();
                     var entryArgs = new ArrayList<Variable>();
                     if (index == 0) {
