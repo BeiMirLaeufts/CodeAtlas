@@ -28,6 +28,7 @@ public final class SchoolPanel extends JPanel {
     private final CardLayout cards = new CardLayout();
     private final JPanel body = new JPanel(cards);
     private final JLabel who = Ui.label("", 12, false, Ui.MUTED);
+    private final EvalCache cache = new EvalCache();
     private Profile profile;
     private Runnable onClose = () -> {};
 
@@ -65,8 +66,20 @@ public final class SchoolPanel extends JPanel {
         holder.repaint();
     }
 
+    /** Speichert ungespeicherte Eingaben der Lehrkraftansicht, bevor sie verschwindet. */
+    private void flushPending() {
+        TeacherView teacher = teacherView();
+        if (teacher != null) teacher.flush();
+    }
+
     void close() {
+        flushPending();
         onClose.run();
+    }
+
+    /** Auswertungsergebnisse, die einen Rollenwechsel überleben. */
+    EvalCache cache() {
+        return cache;
     }
 
     Profile profile() {
@@ -93,6 +106,7 @@ public final class SchoolPanel extends JPanel {
 
     /** Zeigt die Profilauswahl, oder direkt die Rollenansicht, wenn schon ein Profil gespeichert ist. */
     private void showProfile(Profile saved) {
+        flushPending();
         body.removeAll();
         if (saved != null) {
             enter(saved);
@@ -160,7 +174,8 @@ public final class SchoolPanel extends JPanel {
         return card;
     }
 
-    private void enter(Profile chosen) {
+    void enter(Profile chosen) {
+        flushPending();
         profile = chosen;
         who.setText(chosen.role() + " · " + chosen.name());
         body.removeAll();

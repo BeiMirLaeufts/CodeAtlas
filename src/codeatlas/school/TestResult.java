@@ -4,7 +4,8 @@ package codeatlas.school;
 public record TestResult(String name, Status status, String message, String expected, String actual) {
     public enum Status {
         BESTANDEN("bestanden"), FALSCH("falsches Ergebnis"), FEHLER("Fehler beim Ausführen"),
-        ZEITLIMIT("Zeitlimit überschritten"), NICHT_KOMPILIERT("nicht ausgeführt");
+        ZEITLIMIT("Zeitlimit überschritten"), NICHT_KOMPILIERT("nicht ausgeführt"),
+        UNGEPRUEFT("Ausgabe erzeugt, Prüfung bei der Lehrkraft");
 
         private final String label;
 

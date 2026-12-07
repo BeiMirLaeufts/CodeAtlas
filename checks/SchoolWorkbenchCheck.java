@@ -19,6 +19,14 @@ public class SchoolWorkbenchCheck {
     public static void main(String[] args) throws Exception {
         Path home = Files.createTempDirectory("codeatlas-schoolui-");
         System.setProperty("codeatlas.home", home.toString());
+        // Aufräumen auch bei Fehlschlag: sonst bleiben /tmp/codeatlas-schoolui-* liegen.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try (var paths = Files.walk(home)) {
+                for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+            } catch (IOException | RuntimeException ignored) {
+                home.toFile().deleteOnExit();
+            }
+        }));
         SwingUtilities.invokeAndWait(() -> {
             try {
                 Theme.apply();

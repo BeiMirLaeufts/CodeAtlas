@@ -28,7 +28,7 @@ final class StudentView extends JPanel {
     private final JTextArea hints = Ui.area(4, false);
     private final JTextArea results = Ui.area(10, false);
     private final JLabel summary = Ui.label("Noch nicht getestet", 14, true, Ui.MUTED);
-    private final JTextArea feedback = Ui.area(3, false);
+    private final JTextArea feedback = Ui.area(6, false);
     private final JButton showHints = Ui.button("Hinweise anzeigen");
     private final JButton runTests = Ui.primary("Tests ausführen");
     private boolean loading;
@@ -181,7 +181,9 @@ final class StudentView extends JPanel {
         description.setText(task.description());
         description.setCaretPosition(0);
         hints.setText(task.hints());
-        due.setText(dueText(task) + " · Datei: " + task.fileName() + " · " + task.tests().size() + " Tests");
+        long hidden = task.tests().stream().filter(TestSpec::hidden).count();
+        due.setText(dueText(task) + " · Datei: " + task.fileName() + " · " + (task.tests().size() - hidden) + " Tests"
+                + (hidden > 0 ? " + " + hidden + " versteckt" : "") + " · " + task.maxPoints() + " Punkte");
         due.setForeground(isLate(task) ? Ui.RED : Ui.MUTED);
         try {
             var saved = backend.feedback(task.id(), profile.name());
@@ -207,7 +209,9 @@ final class StudentView extends JPanel {
     static String feedbackText(Feedback feedback) {
         return (feedback.grade().isEmpty() ? "" : "Note: " + feedback.grade() + "\n")
                 + (feedback.total() > 0 ? "Tests: " + feedback.passed() + " von " + feedback.total() + " bestanden\n" : "")
-                + (feedback.comment().isBlank() ? "" : feedback.comment());
+                + (feedback.maxPoints() > 0 ? "Punkte: " + Grading.percentText(feedback.points(), feedback.maxPoints()) + "\n" : "")
+                + (feedback.comment().isBlank() ? "" : feedback.comment() + "\n")
+                + (feedback.details().isBlank() ? "" : "\nErgebnis je Test:\n" + feedback.details());
     }
 
     /** Importiert ein Aufgabenpaket und wählt die Aufgabe aus. */
@@ -217,8 +221,8 @@ final class StudentView extends JPanel {
             backend.saveTask(task);
             reload(task.id());
             return task;
-        } catch (IOException exception) {
-            if (report) Ui.error(this, "Import fehlgeschlagen", exception.getMessage());
+        } catch (IOException | RuntimeException exception) {
+            if (report) Ui.error(this, "Import fehlgeschlagen", String.valueOf(exception.getMessage()));
             return null;
         }
     }
@@ -240,14 +244,17 @@ final class StudentView extends JPanel {
         new SwingWorker<TestRunner.Outcome, Void>() {
             @Override
             protected TestRunner.Outcome doInBackground() {
-                return TestRunner.run(task, source);
+                // Nur das, was im Schülerpaket stand: versteckte Tests laufen erst bei der Lehrkraft.
+                Task local = task.forStudents().withoutHiddenTests();
+                return TestRunner.run(local, local.fileName(), source,
+                        task.hideExpected() ? TestRunner.Options.blind() : TestRunner.Options.NONE);
             }
 
             @Override
             protected void done() {
                 runTests.setEnabled(true);
                 try {
-                    showOutcome(get());
+                    showOutcome(get(), task);
                 } catch (InterruptedException | ExecutionException exception) {
                     summary.setText("Tests konnten nicht ausgeführt werden");
                     results.setText(String.valueOf(exception.getMessage()));
@@ -257,10 +264,26 @@ final class StudentView extends JPanel {
     }
 
     void showOutcome(TestRunner.Outcome outcome) {
-        summary.setText(outcome.summary());
-        summary.setForeground(!outcome.compiled() ? Ui.RED
+        showOutcome(outcome, selected());
+    }
+
+    void showOutcome(TestRunner.Outcome outcome, Task task) {
+        boolean blind = outcome.results().stream().anyMatch(result -> result.status() == TestResult.Status.UNGEPRUEFT);
+        long hidden = task == null ? 0 : task.tests().stream().filter(TestSpec::hidden).count();
+        summary.setText(blind ? "Ausgabe erzeugt – geprüft wird bei der Auswertung"
+                : outcome.summary() + (hidden > 0 && outcome.compiled() ? " (+ " + hidden + " versteckt)" : ""));
+        summary.setForeground(!outcome.compiled() ? Ui.RED : blind ? Ui.GOLD
                 : outcome.total() > 0 && outcome.passed() == outcome.total() ? Ui.MINT : Ui.GOLD);
-        results.setText(Ui.describe(outcome));
+        String hiddenLines = "";
+        if (hidden > 0 && task != null) {
+            var text = new StringBuilder();
+            for (TestSpec test : task.tests()) {
+                if (test.hidden()) text.append("• ").append(test.name())
+                        .append(": Verstecktes Prüfwerkzeug – wird erst bei der Auswertung ausgeführt\n");
+            }
+            hiddenLines = "\n" + text;
+        }
+        results.setText(Ui.describe(outcome) + hiddenLines);
         results.setCaretPosition(0);
     }
 
@@ -287,8 +310,8 @@ final class StudentView extends JPanel {
             backend.saveSubmission(submission);
             Ui.info(this, "Abgabe gespeichert", "Die Abgabe wurde gespeichert:\n" + file
                     + "\nGib diese Datei deiner Lehrkraft ab.");
-        } catch (IOException exception) {
-            Ui.error(this, "Export fehlgeschlagen", exception.getMessage());
+        } catch (IOException | RuntimeException exception) {
+            Ui.error(this, "Export fehlgeschlagen", String.valueOf(exception.getMessage()));
         }
     }
 
@@ -296,9 +319,9 @@ final class StudentView extends JPanel {
     boolean importFeedback(Path file) {
         try {
             List<Feedback> all = Packages.readFeedback(file);
-            String mine = LocalFolderBackend.safe(profile.name());
+            String mine = profile.name().strip();
             for (Feedback entry : all) {
-                if (LocalFolderBackend.safe(entry.student()).equalsIgnoreCase(mine)) {
+                if (entry.student().strip().equalsIgnoreCase(mine)) {
                     backend.saveFeedback(entry);
                     reload(entry.taskId());
                     return true;
@@ -306,8 +329,8 @@ final class StudentView extends JPanel {
             }
             Ui.error(this, "Keine Rückmeldung für dich",
                     "In dieser Datei steht keine Rückmeldung für \"" + profile.name() + "\".");
-        } catch (IOException exception) {
-            Ui.error(this, "Import fehlgeschlagen", exception.getMessage());
+        } catch (IOException | RuntimeException exception) {
+            Ui.error(this, "Import fehlgeschlagen", String.valueOf(exception.getMessage()));
         }
         return false;
     }
