@@ -2,3 +2,4 @@
 /CodeAtlas.jar
 *.class
 .DS_Store
+/dist/
