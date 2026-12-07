@@ -33,6 +33,7 @@ public final class Main {
                 }
             });
             window.setVisible(true);
+            Tour.autoStart(window.getRootPane(), 700);
         });
     }
 }

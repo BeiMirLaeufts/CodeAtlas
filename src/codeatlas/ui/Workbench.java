@@ -43,6 +43,7 @@ final class Workbench extends JPanel {
     private final JButton viewMenu = Theme.button("Ansicht ▾", false);
     private final JButton editGraph = Theme.button("Testgraph", false);
     private final JButton school = Theme.button("Schule", false);
+    private final JButton help = Theme.button("Hilfe ▾", false);
     private final JButton roleButton = Theme.button("Graphrollen …", false);
     private final JButton run = Theme.button("Code ausführen", true);
     private final JButton back = Theme.button("Zurück", false);
@@ -106,7 +107,7 @@ final class Workbench extends JPanel {
         name.add(mark);
         name.add(Theme.label("CodeAtlas", 25, true, Theme.TEXT));
         name.add(Theme.label("Java-Labor", 13, false, Theme.MUTED));
-        var barLayout = new ToolbarLayout(name, List.of(examples, open, save, projectMenu, viewMenu, editGraph, school, run));
+        var barLayout = new ToolbarLayout(name, List.of(examples, open, save, projectMenu, viewMenu, editGraph, school, help, run));
         var band = new JPanel(barLayout) {
             @Override
             public Dimension getPreferredSize() {
@@ -116,7 +117,7 @@ final class Workbench extends JPanel {
         band.setOpaque(false);
         Theme.relayoutOnWidth(band);
         band.add(name);
-        for (JButton button : List.of(examples, open, save, projectMenu, viewMenu, editGraph, school, run)) band.add(button);
+        for (JButton button : List.of(examples, open, save, projectMenu, viewMenu, editGraph, school, help, run)) band.add(button);
         return band;
     }
 
@@ -364,6 +365,7 @@ final class Workbench extends JPanel {
             embedSchool();
         });
         save.addActionListener(event -> menus.save());
+        help.addActionListener(event -> HelpMenu.show(help));
         projectMenu.addActionListener(event -> menus.showProject(projectMenu));
         viewMenu.addActionListener(event -> menus.showView(viewMenu));
         breakpoint.addActionListener(event -> jumpToBreakpoint(true));

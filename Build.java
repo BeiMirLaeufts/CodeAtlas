@@ -38,6 +38,7 @@ public class Build {
                 test(classpath, "TheoryCheck");
                 test(classpath, "codeatlas.ui.TheoryUiCheck");
                 test(classpath, "codeatlas.ui.UiFixCheck");
+                test(classpath, "codeatlas.ui.TourCheck");
             }
             Files.move(archive, build.resolve("CodeAtlas.jar"), StandardCopyOption.REPLACE_EXISTING);
             System.out.println("Erstellt: build/CodeAtlas.jar");
@@ -77,7 +78,7 @@ public class Build {
     private static void test(String classpath, String main) throws Exception {
         boolean windows = System.getProperty("os.name").startsWith("Windows");
         Path java = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java");
-        int exit = new ProcessBuilder(java.toString(), "-Djava.awt.headless=true", "-cp", classpath, main)
+        int exit = new ProcessBuilder(java.toString(), "-Djava.awt.headless=true", "-Dcodeatlas.tour=off", "-cp", classpath, main)
                 .inheritIO().start().waitFor();
         if (exit != 0) throw new IllegalStateException("Abnahmetest fehlgeschlagen: " + main);
     }
