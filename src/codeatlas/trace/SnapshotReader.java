@@ -45,6 +45,21 @@ final class SnapshotReader {
 
     /** Objects of the student's own classes found during one capture, in discovery order. */
     private final Map<Long, HeapObject> heap = new LinkedHashMap<>();
+    /** Alle Instanzfelder der Objekte, die in diesem Schritt schon gelesen wurden (die JVM steht still). */
+    private final Map<Long, Map<com.sun.jdi.Field, Value>> readFields = new java.util.HashMap<>();
+    /** Hält die Objektverweise fest, damit JDI ihre Nummern in der Ziel-JVM nicht ständig freigibt und neu vergibt. */
+    private final Map<Long, ObjectReference> pinned = new java.util.HashMap<>();
+    private final Map<ReferenceType, List<com.sun.jdi.Field>> instanceFieldCache = new java.util.HashMap<>();
+    private final Map<ReferenceType, List<com.sun.jdi.Field>> staticFieldCache = new java.util.HashMap<>();
+    /** Unveränderliche Anzeigetexte (Boxed-Werte, Enum-Namen) pro Objektnummer; Nummern werden nie neu vergeben. */
+    private final Map<Long, String> immutableText = new java.util.HashMap<>();
+    /** Gleiche Werte werden über alle Schritte hinweg nur einmal im Speicher gehalten. */
+    private final Map<Object, Object> canon = new java.util.HashMap<>();
+
+    @SuppressWarnings("unchecked")
+    private <T> T canon(T value) {
+        return (T) canon.computeIfAbsent(value, key -> key);
+    }
 
     Step capture(ThreadReference thread, VirtualMachine vm, String fileName)
             throws AbsentInformationException, IncompatibleThreadStateException {
@@ -55,6 +70,7 @@ final class SnapshotReader {
     Step capture(ThreadReference thread, VirtualMachine vm, java.util.Set<String> sourceNames)
             throws AbsentInformationException, IncompatibleThreadStateException {
         heap.clear();
+        readFields.clear();
         List<StackFrame> frames = thread.frames();
         StackFrame frame = frames.getFirst();
         var locals = new ArrayList<Variable>();
@@ -81,16 +97,16 @@ final class SnapshotReader {
                     }
                     var withThis = new ArrayList<Variable>();
                     try {
-                        ObjectReference self = entry.thisObject();
+                        ObjectReference self = entry.location().method().isStatic() ? null : entry.thisObject();
                         if (self != null) {
-                            withThis.add(readSafely("this", self.referenceType().name(), self));
+                            withThis.add(canon(readSafely("this", self.referenceType().name(), self)));
                         }
                     } catch (RuntimeException ignored) {
                         // A native or invalid frame has no this.
                     }
                     withThis.addAll(entryLocals);
-                    detailed.add(new Frame(frameName(entry.location()), entry.location().lineNumber(),
-                            entryArgs, withThis));
+                    detailed.add(canon(new Frame(frameName(entry.location()), entry.location().lineNumber(),
+                            entryArgs, withThis)));
                     staticTypes.add(entry.location().declaringType());
                 }
             } catch (AbsentInformationException ignored) {
@@ -124,9 +140,12 @@ final class SnapshotReader {
     private void readLocals(StackFrame frame, List<Variable> locals, List<Variable> arguments) {
         try {
             var visible = frame.visibleVariables();
+            if (visible.isEmpty()) {
+                return;
+            }
             var values = frame.getValues(visible);
             for (LocalVariable local : visible) {
-                Variable variable = readSafely(local.name(), local.typeName(), values.get(local));
+                Variable variable = canon(readSafely(local.name(), local.typeName(), values.get(local)));
                 locals.add(variable);
                 if (local.isArgument()) {
                     arguments.add(variable);
@@ -141,11 +160,11 @@ final class SnapshotReader {
 
     private void readStatics(ReferenceType type, List<Variable> statics) {
         try {
-            var wanted = type.fields().stream()
-                    .filter(field -> field.isStatic() && !field.isSynthetic() && !field.name().startsWith("$")).toList();
+            var wanted = staticFieldCache.computeIfAbsent(type, key -> key.fields().stream()
+                    .filter(field -> field.isStatic() && !field.isSynthetic() && !field.name().startsWith("$")).toList());
             var values = wanted.isEmpty() ? java.util.Map.<com.sun.jdi.Field, Value>of() : type.getValues(wanted);
             for (var field : wanted) {
-                Variable variable = readSafely(field.name(), field.typeName(), values.get(field));
+                Variable variable = canon(readSafely(field.name(), field.typeName(), values.get(field)));
                 if (variable.ref() != 0 || variable.collection()) {
                     statics.add(variable);
                 }
@@ -238,7 +257,7 @@ final class SnapshotReader {
     }
 
     /** Das umhüllte Objekt von Collections.unmodifiableX / synchronizedX / checkedX, sonst null. */
-    private static Value wrapped(ObjectReference object) {
+    private Value wrapped(ObjectReference object) {
         String type = object.referenceType().name();
         if (!type.startsWith("java.util.Collections$Unmodifiable") && !type.startsWith("java.util.Collections$Synchronized")
                 && !type.startsWith("java.util.Collections$Checked")) {
@@ -616,15 +635,15 @@ final class SnapshotReader {
                     }
                 }
             }
-            var values = wanted.isEmpty() ? java.util.Map.<com.sun.jdi.Field, Value>of() : object.getValues(wanted);
+            var values = wanted.isEmpty() ? java.util.Map.<com.sun.jdi.Field, Value>of() : allFieldValues(object, type);
             for (var field : wanted) {
-                fields.add(fieldOf(field.name(), field.typeName(), values.get(field)));
+                fields.add(canon(fieldOf(field.name(), field.typeName(), values.get(field))));
             }
-            var entry = new HeapObject(id, type.name(), record, fields);
+            var entry = canon(new HeapObject(id, type.name(), record, fields));
             heap.put(id, entry);
             return entry;
         } catch (RuntimeException unreadable) {
-            var entry = new HeapObject(id, object.referenceType().name(), false, fields);
+            var entry = canon(new HeapObject(id, object.referenceType().name(), false, fields));
             heap.put(id, entry);
             return entry;
         }
@@ -638,14 +657,38 @@ final class SnapshotReader {
         return new Field(name, type, readSafely(name, type, value).value(), 0L);
     }
 
-    private static Value field(Value target, String name) {
+    /**
+     * Liest ein Feld eines Objekts. Beim ersten Zugriff werden alle Instanzfelder des Objekts in einer einzigen
+     * Anfrage geholt; weitere Felder desselben Objekts im selben Schritt kosten keine Anfrage mehr.
+     */
+    private Value field(Value target, String name) {
         if (target instanceof ObjectReference object) {
-            var field = object.referenceType().fieldByName(name);
-            if (field != null) {
+            var type = object.referenceType();
+            var field = type.fieldByName(name);
+            if (field == null) {
+                return null;
+            }
+            if (field.isStatic()) {
                 return object.getValue(field);
             }
+            return allFieldValues(object, type).get(field);
         }
         return null;
+    }
+
+    private Map<com.sun.jdi.Field, Value> allFieldValues(ObjectReference object, ReferenceType type) {
+        var values = readFields.get(object.uniqueID());
+        if (values == null) {
+            values = object.getValues(instanceFields(type));
+            pinned.put(object.uniqueID(), object);
+            readFields.put(object.uniqueID(), values);
+        }
+        return values;
+    }
+
+    private List<com.sun.jdi.Field> instanceFields(ReferenceType type) {
+        return instanceFieldCache.computeIfAbsent(type,
+                key -> key.allFields().stream().filter(field -> !field.isStatic()).toList());
     }
 
     private static boolean enumeration(ObjectReference object) {
@@ -670,10 +713,11 @@ final class SnapshotReader {
         }
         if (value instanceof ObjectReference object) {
             if (enumeration(object)) {
-                return string(field(object, "name"));
+                return immutableText.computeIfAbsent(object.uniqueID(), id -> string(field(object, "name")));
             }
             if (scalar(object)) {
-                return Objects.toString(field(object, "value"), "∅");
+                return immutableText.computeIfAbsent(object.uniqueID(),
+                        id -> Objects.toString(field(object, "value"), "∅"));
             }
             if (userObject(object)) {
                 register(object);
@@ -716,9 +760,11 @@ final class SnapshotReader {
     private String lessonValue(ObjectReference object) {
         String fullName = object.referenceType().name();
         var parts = new ArrayList<String>();
-        for (var field : object.referenceType().fields()) {
-            if (field.isStatic() || field.isSynthetic()) continue;
-            Value value = object.getValue(field);
+        var declared = object.referenceType().fields().stream()
+                .filter(field -> !field.isStatic() && !field.isSynthetic()).toList();
+        var read = declared.isEmpty() ? Map.<com.sun.jdi.Field, Value>of() : object.getValues(declared);
+        for (var field : declared) {
+            Value value = read.get(field);
             parts.add(field.name() + "=" + (value instanceof ObjectReference reference && !scalar(reference)
                     && !(reference instanceof StringReference) ? "…" : describe(value)));
         }

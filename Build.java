@@ -38,6 +38,7 @@ public class Build {
                 test(classpath, "TheoryCheck");
                 test(classpath, "codeatlas.ui.TheoryUiCheck");
                 test(classpath, "codeatlas.ui.UiFixCheck");
+                test(classpath, "codeatlas.ui.PerfCheck");
                 test(classpath, "codeatlas.ui.TourCheck");
             }
             Files.move(archive, build.resolve("CodeAtlas.jar"), StandardCopyOption.REPLACE_EXISTING);
