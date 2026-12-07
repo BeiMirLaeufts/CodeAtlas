@@ -350,3 +350,9 @@ OFFEN
              Sammlungen, Beispiele Dijkstra, topologische Sortierung,
              Zusammenhangskomponenten, Kruskal und Prim. Neue Abnahmetests
              checks/GraphCheck.java und checks/GraphUiCheck.java.
+07.12.2026 – Graphrollen: Objektfeld-Pfade (g.adj, this.adj, w.netz.adj bis Tiefe 3)
+             über alle Frames, Rollendialog bietet sie an, Hinweis „Meintest du
+             g.adj?“, keine Geisterknoten aus unlesbaren Verweisen (Notiz
+             „Verweis #N nicht lesbar“). Gewicht Integer.MIN_VALUE wird nun
+             abgelehnt; Graph-Editor mit Rückgängig (Strg+Z). Offen: Editor-
+             Randfalltests in GraphUiCheck (26-Knoten-Grenze, Undo, Textfehler).

@@ -64,13 +64,18 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
             if (!directed && edge.from().compareTo(edge.to()) > 0) {
                 key = new Edge(edge.to(), edge.from()).key();
             }
-            if (Math.abs(edge.weight()) > MAX_WEIGHT) {
+            if (outOfRange(edge.weight())) {
                 throw new IllegalArgumentException("Gewicht außerhalb von ±" + MAX_WEIGHT + ": " + edge.weight());
             }
             if (!unique.add(key)) {
                 throw new IllegalArgumentException("Kante doppelt angegeben: " + edge.from() + "–" + edge.to());
             }
         }
+    }
+
+    /** Math.abs(Integer.MIN_VALUE) bleibt negativ; deshalb wird beidseitig verglichen. */
+    public static boolean outOfRange(int weight) {
+        return weight > MAX_WEIGHT || weight < -MAX_WEIGHT;
     }
 
     public static GraphSpec sample() {

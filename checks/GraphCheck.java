@@ -52,6 +52,7 @@ public class GraphCheck {
         expectFailure(() -> GraphSpec.fromText("# nur Kommentar\n"), "keine Knoten", "Leerer Text");
         expectFailure(() -> GraphSpec.parse("A B", "A-B:x", "A", false), "Gewicht", "Ungültiges Gewicht");
         expectFailure(() -> GraphSpec.parse("A B", "A-B:99999", "A", false), "Gewicht", "Zu großes Gewicht");
+        expectFailure(() -> GraphSpec.fromText("knoten A\nknoten B\nkante A B -2147483648\n"), "Gewicht", "Kleinstes int als Gewicht");
     }
 
     private static void draft() {
