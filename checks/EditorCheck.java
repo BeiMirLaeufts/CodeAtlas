@@ -88,6 +88,19 @@ public class EditorCheck {
         check(StepNavigator.breakpoint(steps, 6, stops, true) == -1, "kein weiterer Haltepunkt");
         check(StepNavigator.breakpoint(steps, 6, stops, false) == 2, "Haltepunkt rückwärts");
         check(StepNavigator.breakpoint(steps, 0, Set.of(), true) == -1, "ohne Haltepunkte");
+        // int z = f(g(x)); in Zeile 5: Zeile 5, g (Tiefe 2), Zeile 5, f (Tiefe 2), Zeile 5, dann Zeile 6
+        var calls = List.of(step("A.java", 4, 1), step("A.java", 5, 1), step("B.java", 1, 2), step("A.java", 5, 1),
+                step("B.java", 8, 2), step("A.java", 5, 1), step("A.java", 6, 1));
+        check(StepNavigator.over(calls, 1) == 6, "F10 bleibt nicht dreimal in Zeile 5: " + StepNavigator.over(calls, 1));
+        check(StepNavigator.over(calls, 0) == 1, "F10 auf die Zeile");
+        check(StepNavigator.backOver(calls, 6) == 1, "Shift+F10 zurück zum Beginn der Zeile 5: "
+                + StepNavigator.backOver(calls, 6));
+        var line5 = Set.of(StepNavigator.key("A.java", 5));
+        check(StepNavigator.breakpoint(calls, 0, line5, true) == 1, "Haltepunkt trifft Zeile 5");
+        check(StepNavigator.breakpoint(calls, 1, line5, true) == -1, "Haltepunkt nach Rückkehr nicht erneut");
+        check(StepNavigator.breakpoint(calls, 3, line5, true) == -1, "auch mitten in der Zeile nicht erneut");
+        check(StepNavigator.breakpoint(calls, 6, line5, false) == 1, "rückwärts zum Beginn der Zeile");
+        check(StepNavigator.breakpoint(calls, 5, line5, false) == -1, "rückwärts nicht in dieselbe Ausführung");
     }
 
     private static void press(javax.swing.JComponent component, String name) {

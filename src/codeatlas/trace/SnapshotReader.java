@@ -36,6 +36,12 @@ final class SnapshotReader {
     private static final int MAX_GRID = 16;
     private static final int MAX_INLINE_DEPTH = 2;
     private int inlineDepth;
+    private ReferenceType lessonType;
+
+    /** Wird gesetzt, sobald die Lehr-API in der Ziel-JVM geladen ist; vorher gibt es keinen Graphzustand. */
+    void lessonLoaded(ReferenceType type) {
+        lessonType = type;
+    }
 
     /** Objects of the student's own classes found during one capture, in discovery order. */
     private final Map<Long, HeapObject> heap = new LinkedHashMap<>();
@@ -64,7 +70,7 @@ final class SnapshotReader {
                 if (sourceNames.contains(entry.location().sourceName())) {
                     String owner = sourceNames.size() > 1
                             ? entry.location().declaringType().name().replaceAll("^.*\\.", "") + "." : "";
-                    callStack.add(owner + entry.location().method().name() + "() · Z. " + entry.location().lineNumber());
+                    callStack.add(displayName(entry.location(), owner) + " · Z. " + entry.location().lineNumber());
                     var entryLocals = new ArrayList<Variable>();
                     var entryArgs = new ArrayList<Variable>();
                     if (index == 0) {
@@ -83,7 +89,7 @@ final class SnapshotReader {
                         // A native or invalid frame has no this.
                     }
                     withThis.addAll(entryLocals);
-                    detailed.add(new Frame(entry.location().method().name(), entry.location().lineNumber(),
+                    detailed.add(new Frame(frameName(entry.location()), entry.location().lineNumber(),
                             entryArgs, withThis));
                     staticTypes.add(entry.location().declaringType());
                 }
@@ -94,8 +100,25 @@ final class SnapshotReader {
         for (ReferenceType type : staticTypes) {
             readStatics(type, statics);
         }
-        return new Step(frame.location().lineNumber(), frame.location().method().name(),
+        return new Step(frame.location().lineNumber(), frameName(frame.location()),
                 callStack, locals, graphSafely(vm), List.copyOf(heap.values()), detailed, statics);
+    }
+
+    /** "<init>" heißt für Schüler "Konstruktor Klasse", "<clinit>" "Klasseninitialisierung Klasse". */
+    private static String frameName(com.sun.jdi.Location location) {
+        String method = location.method().name();
+        String type = location.declaringType().name();
+        String simple = type.substring(Math.max(type.lastIndexOf('.'), type.lastIndexOf('$')) + 1);
+        return switch (method) {
+            case "<init>" -> "Konstruktor " + simple;
+            case "<clinit>" -> "Klasseninitialisierung " + simple;
+            default -> method;
+        };
+    }
+
+    private static String displayName(com.sun.jdi.Location location, String owner) {
+        String method = location.method().name();
+        return method.startsWith("<") ? frameName(location) : owner + method + "()";
     }
 
     private void readLocals(StackFrame frame, List<Variable> locals, List<Variable> arguments) {
@@ -118,11 +141,11 @@ final class SnapshotReader {
 
     private void readStatics(ReferenceType type, List<Variable> statics) {
         try {
-            for (var field : type.fields()) {
-                if (!field.isStatic() || field.isSynthetic() || field.name().startsWith("$")) {
-                    continue;
-                }
-                Variable variable = readSafely(field.name(), field.typeName(), type.getValue(field));
+            var wanted = type.fields().stream()
+                    .filter(field -> field.isStatic() && !field.isSynthetic() && !field.name().startsWith("$")).toList();
+            var values = wanted.isEmpty() ? java.util.Map.<com.sun.jdi.Field, Value>of() : type.getValues(wanted);
+            for (var field : wanted) {
+                Variable variable = readSafely(field.name(), field.typeName(), values.get(field));
                 if (variable.ref() != 0 || variable.collection()) {
                     statics.add(variable);
                 }
@@ -179,14 +202,17 @@ final class SnapshotReader {
                         arrayItems(field(object, "elementData"), number(field(object, "size"))));
                 case "java.util.PriorityQueue" -> collection(name, declaredType, Kind.PRIORITY,
                         arrayItems(field(object, "queue"), number(field(object, "size"))));
-                case "java.util.Arrays$ArrayList" -> {
-                    var items = (ArrayReference) field(object, "a");
-                    yield collection(name, declaredType, Kind.LIST, arrayItems(items, items.length()));
-                }
-                case "java.util.ImmutableCollections$ListN" -> {
-                    var items = (ArrayReference) field(object, "elements");
-                    yield collection(name, declaredType, Kind.LIST, arrayItems(items, items.length()));
-                }
+                case "java.util.Arrays$ArrayList", "java.util.ImmutableCollections$ListN",
+                     "java.util.ImmutableCollections$List12", "java.util.ImmutableCollections$SubList",
+                     "java.util.ArrayList$SubList", "java.util.Collections$EmptyList",
+                     "java.util.Collections$SingletonList" -> collection(name, declaredType, Kind.LIST,
+                        sequence(object));
+                case "java.util.ImmutableCollections$Set12", "java.util.ImmutableCollections$SetN",
+                     "java.util.Collections$EmptySet", "java.util.Collections$SingletonSet" ->
+                        collection(name, declaredType, Kind.SET, sequence(object));
+                case "java.util.ImmutableCollections$Map1", "java.util.ImmutableCollections$MapN",
+                     "java.util.Collections$EmptyMap", "java.util.Collections$SingletonMap" ->
+                        map(name, declaredType, pairs(object));
                 case "java.util.LinkedList" -> collection(name, declaredType,
                         declaredType.equals("java.util.Queue") ? Kind.QUEUE : Kind.LIST,
                         chain(field(object, "first"), "item", "next"));
@@ -200,13 +226,165 @@ final class SnapshotReader {
                 case "java.util.LinkedHashMap" -> map(name, declaredType, linkedEntries(field(object, "head")));
                 case "java.util.TreeMap" -> map(name, declaredType, treeEntries(field(object, "root")));
                 case "java.lang.StringBuilder", "java.lang.StringBuffer" -> text(name, declaredType, object);
-                default -> userObject(object)
+                default -> wrapped(object) != null
+                        ? read(name, declaredType, wrapped(object))
+                        : userObject(object)
                         ? objectVariable(name, declaredType, object)
                         : new Variable(name, declaredType, scalar(object) ? Kind.SCALAR : Kind.OBJECT,
                                 describe(value), List.of());
             };
         }
         return new Variable(name, declaredType, Kind.SCALAR, describe(value), List.of());
+    }
+
+    /** Das umhüllte Objekt von Collections.unmodifiableX / synchronizedX / checkedX, sonst null. */
+    private static Value wrapped(ObjectReference object) {
+        String type = object.referenceType().name();
+        if (!type.startsWith("java.util.Collections$Unmodifiable") && !type.startsWith("java.util.Collections$Synchronized")
+                && !type.startsWith("java.util.Collections$Checked")) {
+            return null;
+        }
+        for (String name : List.of("list", "m", "c")) {
+            Value inner = field(object, name);
+            if (inner instanceof ObjectReference) {
+                return inner;
+            }
+        }
+        return null;
+    }
+
+    private record Slice(List<Value> values, int size) {}
+
+    /** Elemente einer Liste oder Menge aus den JDK-Feldern (höchstens MAX_ITEMS + 1 gelesen); null = unbekannte Klasse. */
+    private Slice slice(Value value) {
+        if (!(value instanceof ObjectReference object)) {
+            return null;
+        }
+        Value inner = wrapped(object);
+        if (inner != null) {
+            return slice(inner);
+        }
+        return switch (object.referenceType().name()) {
+            case "java.util.ArrayList" -> head(field(object, "elementData"), 0, number(field(object, "size")));
+            case "java.util.Arrays$ArrayList" -> {
+                var items = (ArrayReference) field(object, "a");
+                yield head(items, 0, items.length());
+            }
+            case "java.util.ImmutableCollections$ListN" -> {
+                var items = (ArrayReference) field(object, "elements");
+                yield head(items, 0, items.length());
+            }
+            case "java.util.ImmutableCollections$List12", "java.util.ImmutableCollections$Set12" -> {
+                var values = new ArrayList<Value>();
+                values.add(field(object, "e0"));
+                Value second = field(object, "e1");
+                if (second != null && !(second instanceof ObjectReference sentinel
+                        && sentinel.referenceType().name().equals("java.lang.Object"))) {
+                    values.add(second);
+                }
+                yield new Slice(values, values.size());
+            }
+            case "java.util.ImmutableCollections$SetN" -> {
+                var table = (ArrayReference) field(object, "elements");
+                var values = new ArrayList<Value>();
+                for (Value entry : table.getValues(0, table.length())) {
+                    if (entry != null && values.size() <= MAX_ITEMS) {
+                        values.add(entry);
+                    }
+                }
+                yield new Slice(values, number(field(object, "size")));
+            }
+            case "java.util.ImmutableCollections$SubList", "java.util.ArrayList$SubList" -> {
+                Slice root = slice(field(object, "root"));
+                int offset = number(field(object, "offset"));
+                int size = number(field(object, "size"));
+                var all = field(object, "root");
+                yield sliceOf(all, offset, size, root);
+            }
+            case "java.util.Collections$SingletonList", "java.util.Collections$SingletonSet" ->
+                    new Slice(java.util.Collections.singletonList(field(object, "element")), 1);
+            case "java.util.Collections$EmptyList", "java.util.Collections$EmptySet" -> new Slice(List.of(), 0);
+            default -> null;
+        };
+    }
+
+    private Slice sliceOf(Value root, int offset, int size, Slice unused) {
+        // The root is a list too: read its elements starting at offset.
+        Slice all = rootElements(root, offset, size);
+        return all;
+    }
+
+    private Slice rootElements(Value root, int offset, int size) {
+        if (root instanceof ObjectReference object) {
+            Value array = switch (object.referenceType().name()) {
+                case "java.util.ArrayList" -> field(object, "elementData");
+                case "java.util.ImmutableCollections$ListN" -> field(object, "elements");
+                case "java.util.Arrays$ArrayList" -> field(object, "a");
+                default -> null;
+            };
+            if (array != null) {
+                return head(array, offset, size);
+            }
+            Slice whole = slice(object);
+            if (whole != null) {
+                int end = Math.min(whole.values().size(), offset + size);
+                return new Slice(whole.values().subList(Math.min(offset, end), end), size);
+            }
+        }
+        return new Slice(List.of(), 0);
+    }
+
+    private static Slice head(Value array, int offset, int size) {
+        if (!(array instanceof ArrayReference reference)) {
+            return new Slice(List.of(), 0);
+        }
+        int count = Math.min(Math.min(size, MAX_ITEMS + 1), Math.max(0, reference.length() - offset));
+        return new Slice(count == 0 ? List.of() : reference.getValues(offset, count), size);
+    }
+
+    private List<String> sequence(ObjectReference object) {
+        Slice slice = slice(object);
+        if (slice == null) {
+            return List.of();
+        }
+        var items = new ArrayList<String>();
+        for (Value value : slice.values()) {
+            if (items.size() >= MAX_ITEMS) {
+                break;
+            }
+            items.add(describe(value));
+        }
+        if (slice.size() > MAX_ITEMS) {
+            items.add("…");
+        }
+        return items;
+    }
+
+    /** Schlüssel-Wert-Paare von Map.of(...), Collections.emptyMap() und singletonMap(...). */
+    private List<List<String>> pairs(ObjectReference object) {
+        var entries = new ArrayList<List<String>>();
+        switch (object.referenceType().name()) {
+            case "java.util.ImmutableCollections$Map1" ->
+                    entries.add(List.of(describe(field(object, "k0")), describe(field(object, "v0"))));
+            case "java.util.Collections$SingletonMap" ->
+                    entries.add(List.of(describe(field(object, "k")), describe(field(object, "v"))));
+            case "java.util.ImmutableCollections$MapN" -> {
+                var table = (ArrayReference) field(object, "table");
+                var cells = table.getValues(0, table.length());
+                for (int i = 0; i + 1 < cells.size(); i += 2) {
+                    if (cells.get(i) == null) {
+                        continue;
+                    }
+                    if (entries.size() >= MAX_ITEMS) {
+                        entries.add(List.of("…"));
+                        break;
+                    }
+                    entries.add(List.of(describe(cells.get(i)), describe(cells.get(i + 1))));
+                }
+            }
+            default -> { }
+        }
+        return entries;
     }
 
     private Variable objectVariable(String name, String declaredType, ObjectReference object) {
@@ -384,11 +562,10 @@ final class SnapshotReader {
     }
 
     private GraphState graph(VirtualMachine vm) {
-        var lesson = vm.classesByName("codeatlas.lesson.Lesson");
-        if (lesson.isEmpty()) {
+        var type = lessonType;
+        if (type == null) {
             return GraphState.EMPTY;
         }
-        var type = lesson.getFirst();
         Value graph = type.getValue(type.fieldByName("currentGraph"));
         if (graph == null) {
             return GraphState.EMPTY;
@@ -430,14 +607,18 @@ final class SnapshotReader {
         try {
             ClassType type = (ClassType) object.referenceType();
             boolean record = type.superclass() != null && type.superclass().name().equals("java.lang.Record");
+            var wanted = new ArrayList<com.sun.jdi.Field>();
             for (ClassType level = type; level != null && !level.name().equals("java.lang.Object");
                     level = level.superclass()) {
                 for (var field : level.fields()) {
-                    if (field.isStatic()) {
-                        continue;
+                    if (!field.isStatic()) {
+                        wanted.add(field);
                     }
-                    fields.add(fieldOf(field.name(), field.typeName(), object.getValue(field)));
                 }
+            }
+            var values = wanted.isEmpty() ? java.util.Map.<com.sun.jdi.Field, Value>of() : object.getValues(wanted);
+            for (var field : wanted) {
+                fields.add(fieldOf(field.name(), field.typeName(), values.get(field)));
             }
             var entry = new HeapObject(id, type.name(), record, fields);
             heap.put(id, entry);

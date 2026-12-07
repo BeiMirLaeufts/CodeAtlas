@@ -187,6 +187,23 @@ public final class ErrorExplainer {
 
     /** Hinweis, wenn der Lauf wegen des Schrittlimits oder des Zeitlimits abgebrochen wurde. */
     public static Problem limit(boolean timeLimit, int stackDepth, String file, int line) {
+        return limit(timeLimit, stackDepth, file, line, "");
+    }
+
+    /** note: "stall" (hängt in einer Zeile), "thread" (main beendet, Thread läuft) oder leer. */
+    public static Problem limit(boolean timeLimit, int stackDepth, String file, int line, String note) {
+        if (note.equals("thread")) {
+            return new Problem(Problem.Kind.LIMIT, file, line, "main ist beendet, ein Thread läuft noch",
+                    "Die Methode main ist fertig, aber ein anderer Thread (zum Beispiel ein new Thread(...)) läuft weiter. "
+                    + "Ein Java-Programm endet erst, wenn alle Threads fertig sind. Prüfe, ob der Thread je endet "
+                    + "oder ob du ihn mit setDaemon(true) als Hintergrund-Thread starten möchtest.");
+        }
+        if (note.equals("stall")) {
+            return new Problem(Problem.Kind.LIMIT, file, line, "Das Programm hängt in einer Zeile",
+                    "Das Programm bleibt sehr lange in derselben Zeile. Vermutlich ist das eine Endlosschleife, "
+                    + "bei der Bedingung und Schleifenkörper in einer Zeile stehen (zum Beispiel while (true) { i++; }). "
+                    + "Prüfe, ob sich die Schleifenbedingung je ändert." + (line > 0 ? " Die Zeile ist Zeile " + line + "." : ""));
+        }
         String where = line > 0 ? " Die letzte aufgezeichnete Zeile ist Zeile " + line + "." : "";
         if (stackDepth >= 40) {
             return new Problem(Problem.Kind.LIMIT, file, line, "Sehr tiefe Rekursion",
