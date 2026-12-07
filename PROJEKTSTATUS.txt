@@ -24,7 +24,8 @@ STRUKTUR
 src/codeatlas/model/   Testdaten und unveränderliche Zustände
 src/codeatlas/lesson/  Graph-API und Java-Beispiele für BFS, DFS und Arrays
 src/codeatlas/trace/   Java-Kompilierung, JDI und Momentaufnahmen
-src/codeatlas/ui/      Desktop-Oberfläche, Graph und Strukturansichten
+src/codeatlas/sql/     SQL-Engine im Speicher (Parser, Executor, Beispieldatenbanken)
+src/codeatlas/ui/      Desktop-Oberfläche, Graph und Strukturansichten, SqlPanel
 checks/                Abnahmetests für Aufzeichnung und Oberfläche
 Build.java             JAR bauen (java Build.java) oder bauen und prüfen
                        (java Build.java --check, Ergebnis in build/)
@@ -49,6 +50,23 @@ UMGESETZT
     erscheinen nicht mehr in der Programmausgabe. Nur die Graph-API wird beim
     Schrittweise-Ausführen ausgeblendet, ein eigenes Paket codeatlas.lesson
     nicht mehr.
+[x] SQL-Bereich (Tab „SQL“ neben „Java“ in Main): eigene, abhängigkeitsfreie
+    SQL-Engine im Speicher. Unterstützt CREATE/DROP TABLE, INSERT (auch mehrere
+    Zeilen), UPDATE, DELETE, SELECT mit WHERE, JOIN (INNER/LEFT/CROSS), GROUP BY,
+    HAVING, COUNT/SUM/AVG/MIN/MAX (auch DISTINCT), DISTINCT, ORDER BY, LIMIT/OFFSET,
+    LIKE/IN/BETWEEN/IS NULL/CASE, Unterabfragen (Wert, IN, EXISTS, korreliert).
+    Kein SQLite-JDBC: ohne Maven/Gradle nicht sinnvoll einbindbar (nur Fremd-JAR
+    mit nativen Bibliotheken), daher bewusst nicht verwendet.
+[x] Schrittweise Abarbeitung FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT →
+    DISTINCT → ORDER BY → LIMIT mit Zwischentabelle je Stufe; Zeilen, die in der
+    Stufe herausfallen, sind rot und durchgestrichen. Weiter/Zurück und Stufen-
+    schalter. UPDATE/DELETE zeigen FROM → WHERE → Ergebnis.
+[x] Beispieldatenbanken Schule und Bibliothek, Tabellenübersicht (Klick zeigt
+    Inhalt), Öffnen/Speichern von .sql-Skripten, Skript als neue Datenbank
+    laden, Datenbank als .sql exportieren, Zurücksetzen.
+[x] Deutsche Fehlermeldungen mit Zeile/Spalte und Vorschlägen („Meintest du …?“),
+    z. B. unbekannte Tabelle/Spalte, mehrdeutige Spalte, == statt =, fehlendes
+    ON, Aggregat in WHERE, doppelter Primärschlüssel, falsche Wertanzahl.
 
 AUSLIEFERUNG UND DOKUMENTATION
 [x] .github/workflows/ci.yml: Bauen und --check (headless) unter Linux, macOS,
@@ -70,6 +88,9 @@ GEPRÜFT
     sowie ohne Java: jeweils korrekte Meldung bzw. Start.
 [ ] Start-CodeAtlas.cmd, dmg und msi sowie beide Workflows nicht ausgeführt
     (kein Windows/macOS/GitHub-Zugriff in dieser Umgebung).
+[x] SqlEngineCheck (74 Prüfungen: Ergebnisse, Stufen und Markierungen,
+    Schreibbefehle, Export/Import, Fehlermeldungen) und SqlPanelCheck
+    (Swing ohne Bildschirm: Ausführen, Stufen, Markierung, Fehler, Import).
 [x] JDK 21 unter Linux: echter BFS-/DFS-Lauf, Codeänderung, gerichteter
     Testgraph, Variablen, Queue, Stack, Array, Liste und Datei mit Paketname.
 [x] Syntaxfehler, Laufzeitfehler und Begrenzung einer mehrzeiligen Schleife.
@@ -81,6 +102,10 @@ GEPRÜFT
     Schritte, Hinweiszeile in der Ausgabe. java Build.java --check besteht.
 
 GRENZEN DIESER VERSION
+- SQL: kein RIGHT/FULL JOIN, kein UNION, keine Fenster-/Datumsfunktionen,
+  keine Transaktionen, keine Fremdschlüssel-Prüfung (REFERENCES wird gelesen,
+  aber nicht erzwungen). Keine Syntaxfarben im SQL-Editor. Datenbank nur im
+  Speicher (Export/Import über .sql).
 - Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
   aus codeatlas.lesson. Für eigene Graphklassen hilft die Variablenansicht,
   bis eine freie Zuordnung von Knoten- und Kantenfeldern verfügbar ist.
