@@ -118,6 +118,8 @@ final class RichValue {
         if (value instanceof Entry entry) return label(entry.key());
         if (value instanceof List<?> list) return list.isEmpty() ? "" : label(list.getFirst());
         if (value instanceof Obj obj) {
+            // Unaufgelöster Verweis ("Knoten #12"): bleibt als solcher erkennbar, damit er kein Knotenname wird.
+            if (obj.fields().size() == 1 && obj.fields().containsKey("#")) return obj.type() + " #" + obj.fields().get("#");
             for (String id : ID_FIELDS) {
                 Object field = field(obj, id);
                 if (field != null && !(field instanceof Obj) && !(field instanceof List<?>)) return label(field);

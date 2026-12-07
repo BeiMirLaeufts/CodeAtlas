@@ -26,9 +26,12 @@ public class GraphCheck {
         draft();
         algorithms();
         roles();
+        ownGraphClass();
+        unreadableReferences();
         settings();
         System.out.println("OK — Gewichte, Textformat, Graph-Entwurf, Dijkstra, topologische Sortierung, Komponenten, "
-                + "Kruskal, Prim, Rollen (Adjazenzliste, Matrix, Objekte, Felder), Speicherung pro Datei.");
+                + "Kruskal, Prim, Rollen (Adjazenzliste, Matrix, Objekte, Felder), eigene Graphklasse "
+                + "(this.adj, g.adj, Map, Matrix, Aufrufer-Frames), Geisterknoten, Speicherung pro Datei.");
     }
 
     // ---- Modell -------------------------------------------------------------------------
@@ -307,6 +310,170 @@ public class GraphCheck {
 
         var reread = GraphRoles.fromProperties(roles.toProperties());
         check(reread.equals(roles), "Rollen überstehen Speichern und Laden");
+    }
+
+    // ---- eigene Graphklasse: Felder, Objektpfade, Aufrufer-Frames ------------------------
+
+    private static void ownGraphClass() {
+        var test = GraphSpec.sample();
+        var list = trace("""
+                import java.util.*;
+                class Graph {
+                    int n;
+                    List<List<Integer>> adj = new ArrayList<>();
+                    Graph(int n) {
+                        this.n = n;
+                        for (int i = 0; i < n; i++) adj.add(new ArrayList<>());
+                    }
+                    void edge(int a, int b) { adj.get(a).add(b); adj.get(b).add(a); }
+                    int bfs(int start) {
+                        boolean[] seen = new boolean[n];
+                        Deque<Integer> queue = new ArrayDeque<>();
+                        queue.add(start);
+                        seen[start] = true;
+                        int count = 0;
+                        while (!queue.isEmpty()) {
+                            int u = queue.poll();
+                            count++;
+                            for (int v : adj.get(u)) {
+                                if (!seen[v]) { seen[v] = true; queue.add(v); }
+                            }
+                        }
+                        return count;
+                    }
+                }
+                public class Main {
+                    public static void main(String[] args) {
+                        Graph g = new Graph(4);
+                        g.edge(0, 1);
+                        g.edge(0, 2);
+                        g.edge(2, 3);
+                        int reached = g.bfs(0);
+                        System.out.println(reached);
+                    }
+                }
+                """);
+        var inMain = GraphRoles.AUTO.with(Role.NODES, "g.n").with(Role.EDGES, "g.adj").withFormat(EdgeFormat.ADJACENCY_LIST);
+        Step mainEnd = list.steps().getLast();
+        var mainView = RoleGraph.resolve(test, inMain, mainEnd);
+        check(mainView.derived() && mainView.nodes().equals(List.of("0", "1", "2", "3"))
+                && edgeKeys(mainView).equals(Set.of("0:1", "0:2", "2:3")), "g.adj in main: " + mainView);
+        Step inBfs = last(list, step -> step.method().equals("bfs") && step.variable("count") != null
+                && step.variable("queue") != null && step.variable("seen") != null);
+        var viaThis = RoleGraph.resolve(test, inMain.with(Role.EDGES, "this.adj").with(Role.NODES, "this.n"), inBfs);
+        var viaCaller = RoleGraph.resolve(test, inMain, inBfs);
+        check(edgeKeys(viaThis).equals(Set.of("0:1", "0:2", "2:3")) && viaThis.nodes().size() == 4,
+                "this.adj in bfs: " + viaThis);
+        check(edgeKeys(viaCaller).equals(edgeKeys(viaThis)) && viaCaller.nodes().equals(viaThis.nodes()),
+                "g.adj aus dem Aufrufer-Frame: " + viaCaller);
+        var names = RoleGraph.variableNames(inBfs);
+        check(names.contains("this.adj") && names.contains("g.adj") && names.contains("g.n"), "Namen: " + names);
+        check(RoleGraph.variableNames(mainEnd).contains("g.adj"), "Namen in main: " + RoleGraph.variableNames(mainEnd));
+        var wrong = RoleGraph.resolve(test, inMain.with(Role.EDGES, "g"), mainEnd);
+        check(wrong.notes().stream().anyMatch(note -> note.contains("keine Sammlung") && note.contains("Meintest du g.adj")),
+                "Hinweis bei g: " + wrong.notes());
+
+        var map = trace("""
+                import java.util.*;
+                class Graph {
+                    Map<Integer, List<Integer>> adj = new LinkedHashMap<>();
+                    void edge(int a, int b) {
+                        adj.computeIfAbsent(a, k -> new ArrayList<>()).add(b);
+                        adj.computeIfAbsent(b, k -> new ArrayList<>());
+                    }
+                    void walk(int start) {
+                        Set<Integer> seen = new LinkedHashSet<>();
+                        seen.add(start);
+                        System.out.println(adj.size() + seen.size());
+                    }
+                }
+                public class Main {
+                    public static void main(String[] args) {
+                        Graph g = new Graph();
+                        g.edge(1, 2);
+                        g.edge(2, 3);
+                        g.walk(1);
+                    }
+                }
+                """);
+        var mapRoles = GraphRoles.AUTO.with(Role.EDGES, "g.adj").withFormat(EdgeFormat.ADJACENCY_LIST);
+        var mapMain = RoleGraph.resolve(test, mapRoles, map.steps().getLast());
+        check(edgeKeys(mapMain).equals(Set.of("1:2", "2:3")) && mapMain.nodes().containsAll(List.of("1", "2", "3")),
+                "Map-Feld g.adj in main: " + mapMain);
+        Step walking = last(map, step -> step.method().equals("walk") && step.variable("seen") != null
+                && !step.variable("seen").items().isEmpty());
+        var mapWalk = RoleGraph.resolve(test, mapRoles.with(Role.VISITED, "seen"), walking);
+        check(edgeKeys(mapWalk).equals(Set.of("1:2", "2:3")) && mapWalk.visited().equals(Set.of("1")),
+                "Map-Feld über den Aufrufer-Frame: " + mapWalk);
+        var mapThis = RoleGraph.resolve(test, mapRoles.with(Role.EDGES, "this.adj"), walking);
+        check(edgeKeys(mapThis).equals(Set.of("1:2", "2:3")), "this.adj als Map: " + mapThis);
+
+        var matrix = trace("""
+                class Graph {
+                    int[][] m = new int[3][3];
+                    void edge(int a, int b, int w) { m[a][b] = w; m[b][a] = w; }
+                    int total() {
+                        int s = 0;
+                        for (int[] row : m) for (int c : row) s += c;
+                        return s;
+                    }
+                }
+                public class Main {
+                    public static void main(String[] args) {
+                        Graph g = new Graph();
+                        g.edge(0, 1, 4);
+                        g.edge(1, 2, 6);
+                        int t = g.total();
+                        System.out.println(t);
+                    }
+                }
+                """);
+        var matrixRoles = GraphRoles.AUTO.with(Role.EDGES, "g.m").withFormat(EdgeFormat.MATRIX);
+        var matrixMain = RoleGraph.resolve(test, matrixRoles, matrix.steps().getLast());
+        check(matrixMain.edges().size() == 2 && matrixMain.weighted() && !matrixMain.directed()
+                && matrixMain.edges().stream().anyMatch(edge -> edge.weight() == 6), "Matrix-Feld g.m: " + matrixMain);
+        Step total = last(matrix, step -> step.method().equals("total") && step.variable("s") != null);
+        check(RoleGraph.resolve(test, matrixRoles.with(Role.EDGES, "this.m"), total).edges().size() == 2,
+                "this.m in einer Methode");
+        check(RoleGraph.resolve(test, matrixRoles, total).edges().size() == 2, "g.m aus dem Aufrufer in total()");
+
+        var deep = trace("""
+                import java.util.*;
+                class Graph { List<List<Integer>> adj = new ArrayList<>(); }
+                class Welt { Graph netz = new Graph(); }
+                public class Main {
+                    public static void main(String[] args) {
+                        Welt w = new Welt();
+                        w.netz.adj.add(new ArrayList<>(List.of(1)));
+                        w.netz.adj.add(new ArrayList<>());
+                        System.out.println(w.netz.adj.size());
+                    }
+                }
+                """);
+        var deepView = RoleGraph.resolve(test, GraphRoles.AUTO.with(Role.EDGES, "w.netz.adj")
+                .withFormat(EdgeFormat.ADJACENCY_LIST), deep.steps().getLast());
+        check(edgeKeys(deepView).equals(Set.of("0:1")), "Pfad w.netz.adj: " + deepView);
+    }
+
+    private static Set<String> edgeKeys(RoleGraph.View view) {
+        return Set.copyOf(view.edges().stream().map(GraphSpec.Edge::key).toList());
+    }
+
+    // ---- Geisterknoten ------------------------------------------------------------------
+
+    private static void unreadableReferences() {
+        var test = GraphSpec.sample();
+        var ghost = new Step(10, "main", List.of("main"), List.of(
+                new Trace.Variable("kanten", "List", Kind.LIST, "[]", List.of("[1, List12 #57]", "[2, 113]", "[0, 1]")),
+                new Trace.Variable("besucht", "Set", Kind.SET, "[]", List.of("1", "List12 #57", "#113"))),
+                Trace.GraphState.EMPTY, List.of(new Trace.HeapObject(113, "Foo", false, List.of())), List.of(), List.of());
+        var roles = GraphRoles.AUTO.with(Role.EDGES, "kanten").withFormat(EdgeFormat.EDGE_LIST).with(Role.VISITED, "besucht");
+        var view = RoleGraph.resolve(test, roles, ghost);
+        check(Set.copyOf(view.nodes()).equals(Set.of("0", "1", "2")) && edgeKeys(view).equals(Set.of("0:1")),
+                "Geisterknoten bleiben draußen: " + view.nodes() + view.edges());
+        check(view.visited().equals(Set.of("1")), "Besucht ohne Geister: " + view.visited());
+        check(view.notes().contains("Verweis #57 nicht lesbar") && view.notes().contains("Verweis #113 nicht lesbar"),
+                "Notiz: " + view.notes());
     }
 
     private static void settings() throws Exception {
