@@ -15,7 +15,11 @@ public final class Main {
             Theme.apply();
             var app = new Workbench();
             var window = new JFrame("CodeAtlas");
-            window.setContentPane(app);
+            // Einhängepunkt für den Lernbereich »Theoretische Informatik« (Workbench bleibt unverändert).
+            var areas = new javax.swing.JTabbedPane();
+            areas.addTab("Java-Labor", app);
+            areas.addTab("Theoretische Informatik", new TheoryPane());
+            window.setContentPane(areas);
             window.setMinimumSize(new Dimension(960, 600));
             window.setSize(1380, 810);
             window.setLocationRelativeTo(null);

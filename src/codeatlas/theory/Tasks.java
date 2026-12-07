@@ -87,7 +87,7 @@ public final class Tasks {
                 return new Feedback(false, "Der DEA ist nicht vollständig: Es fehlt ein Übergang für eines der Zeichen aus {"
                         + alphabet + "}. Ergänze einen Fehlerzustand.");
             }
-            Feedback f = compare(a::accepts, language, alphabet, "Zustandsmengen siehe Simulation");
+            Feedback f = compare(a::accepts, language, alphabet, "Gib dieses Wort in die Simulation ein und verfolge den Weg");
             if (f != null) return f;
             if (maxStates > 0) {
                 int minimal = a.minimize().states().size();

@@ -25,6 +25,8 @@ public class Build {
                 String classpath = archive + File.pathSeparator + tests;
                 test(classpath, "TraceCheck");
                 test(classpath, "codeatlas.ui.WorkbenchCheck");
+                test(classpath, "TheoryCheck");
+                test(classpath, "codeatlas.ui.TheoryUiCheck");
             }
             Files.move(archive, build.resolve("CodeAtlas.jar"), StandardCopyOption.REPLACE_EXISTING);
             System.out.println("Erstellt: build/CodeAtlas.jar");
