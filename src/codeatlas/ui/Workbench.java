@@ -93,10 +93,16 @@ final class Workbench extends JPanel {
         invalidateRun("Bereit zum Ausführen");
     }
 
+    @Override
+    protected void paintComponent(java.awt.Graphics graphics) {
+        super.paintComponent(graphics);
+        Theme.paintHeaderFor(graphics, this);
+    }
+
     private JPanel toolbar() {
         var name = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         name.setOpaque(false);
-        JLabel mark = Theme.label("◈", 28, true, Theme.MINT);
+        JLabel mark = Theme.brandMark();
         name.add(mark);
         name.add(Theme.label("CodeAtlas", 25, true, Theme.TEXT));
         name.add(Theme.label("Java-Labor", 13, false, Theme.MUTED));

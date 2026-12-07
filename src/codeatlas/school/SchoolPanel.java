@@ -37,7 +37,7 @@ public final class SchoolPanel extends JPanel {
         this.host = host;
         this.backend = backend;
         setBackground(Ui.PANEL);
-        setBorder(BorderFactory.createLineBorder(Ui.EDGE));
+        setBorder(new codeatlas.ui.RoundBorder(8, false));
         setPreferredSize(new Dimension(430, 0));
         add(header(), BorderLayout.NORTH);
         body.setBackground(Ui.PANEL);

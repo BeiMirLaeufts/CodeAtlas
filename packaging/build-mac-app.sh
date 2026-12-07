@@ -55,6 +55,7 @@ cp -R "$HOME_DIR" "$APP/Contents/runtime"
 # Platz sparen: nichts davon braucht CodeAtlas zur Laufzeit (Lizenztexte in legal/ und NOTICE bleiben).
 rm -rf "$APP/Contents/runtime/jmods" "$APP/Contents/runtime/man" "$APP/Contents/runtime/lib/src.zip"
 cp "$JAR" "$APP/Contents/Resources/CodeAtlas.jar"
+[ -f "$ROOT/packaging/CodeAtlas.icns" ] && cp "$ROOT/packaging/CodeAtlas.icns" "$APP/Contents/Resources/CodeAtlas.icns"
 
 cat > "$APP/Contents/MacOS/CodeAtlas" <<'LAUNCHER'
 #!/bin/bash
@@ -78,6 +79,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>de.codeatlas.app</string>
   <key>CFBundleExecutable</key><string>CodeAtlas</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>CodeAtlas</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>

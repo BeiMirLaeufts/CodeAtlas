@@ -15,9 +15,12 @@ import java.util.Map;
 
 /** Modul 5: Laufzeitwachstum messen und Grenzen der Berechenbarkeit. */
 final class ComplexityPanel extends JPanel {
-    private static final Color[] COLORS = {
-            new Color(0x98E7C8), new Color(0xB5C9F6), new Color(0xFFD27D), new Color(0xF4A3A3),
-            new Color(0xD7B4F3), new Color(0xFF9F6B), new Color(0x7FD6E8)};
+    /** Kurvenfarben der Komplexitätsklassen; folgen dem Design (hell/dunkel), daher nie zwischenspeichern. */
+    private static Color curveColor(int index) {
+        int[] dark = {0xD9A441, 0xDD8450, 0x8FB06A, 0xE27A6A, 0xE6D3A3, 0xC79A6B, 0xA9A04E};
+        int[] bright = {0x7A5200, 0xA2491F, 0x3F6B24, 0xA63A2E, 0x5A4A3A, 0x7A4A2A, 0x5E5F14};
+        return new Color((Theme.isLight() ? bright : dark)[index % dark.length]);
+    }
 
     private final Map<Algo, JCheckBox> boxes = new EnumMap<>(Algo.class);
     private final Map<Algo, Map<Integer, Long>> cache = new EnumMap<>(Algo.class);
@@ -54,10 +57,15 @@ final class ComplexityPanel extends JPanel {
         checks.setOpaque(false);
         int i = 0;
         for (Algo algo : Algo.values()) {
-            var box = new JCheckBox(algo.label + "  " + algo.landau, algo == Algo.LINEAR || algo == Algo.MERGE || algo == Algo.BUBBLE || algo == Algo.SUBSETS);
+            int colorIndex = i++;
+            var box = new JCheckBox(algo.label + "  " + algo.landau, algo == Algo.LINEAR || algo == Algo.MERGE || algo == Algo.BUBBLE || algo == Algo.SUBSETS) {
+                @Override
+                public Color getForeground() {
+                    return curveColor(colorIndex);
+                }
+            };
             box.setOpaque(false);
-            box.setForeground(COLORS[i++ % COLORS.length]);
-            box.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            box.setFont(Theme.sans(Font.BOLD, 12));
             box.addActionListener(e -> chart.repaint());
             boxes.put(algo, box);
             checks.add(box);
@@ -229,7 +237,7 @@ final class ComplexityPanel extends JPanel {
             double maxValue = 1;
             int index = 0;
             for (Algo algo : Algo.values()) {
-                Color color = COLORS[index++ % COLORS.length];
+                Color color = curveColor(index++);
                 if (!boxes.get(algo).isSelected()) continue;
                 var points = new ArrayList<long[]>();
                 int limit = Math.min(maxN, algo.maxN);
@@ -249,7 +257,7 @@ final class ComplexityPanel extends JPanel {
             double top10 = Math.max(10, maxValue);
             double yMax = logScale ? Math.ceil(Math.log10(top10)) : top10;
             g.setStroke(new BasicStroke(1f));
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+            g.setFont(Theme.sans(Font.PLAIN, 11));
             for (int k = 0; k <= 4; k++) {
                 int y = bottom - (bottom - top) * k / 4;
                 g.setColor(Theme.EDGE);
@@ -280,7 +288,7 @@ final class ComplexityPanel extends JPanel {
                     py = y;
                 }
                 if (px >= 0 && !points.isEmpty() && points.get(points.size() - 1)[0] < maxN) {
-                    g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+                    g.setFont(Theme.sans(Font.BOLD, 11));
                     g.drawString("Grenze", Math.min(px + 4, right - 40), py - 5);
                 }
             }

@@ -87,7 +87,7 @@ final class LearnPanel extends JPanel {
         bar.setValue(done);
         bar.setStringPainted(true);
         bar.setString(done + " / " + total + " Aufgaben");
-        bar.setForeground(done == total ? Theme.MINT : Theme.GOLD);
+        bar.setForeground(done == total ? Theme.GREEN : Theme.AMBER);
         bar.setBackground(Theme.SURFACE);
         bar.setAlignmentX(LEFT_ALIGNMENT);
         bar.setMaximumSize(new Dimension(420, 18));
@@ -109,7 +109,7 @@ final class LearnPanel extends JPanel {
         panel.setBorder(Theme.padding(14, 18, 14));
         var search = TheoryUi.field("", 24);
         var text = TheoryUi.info("");
-        text.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+        text.setFont(Theme.sans(Font.PLAIN, 14));
         text.setForeground(Theme.TEXT);
         Runnable fill = () -> {
             String q = search.getText().strip().toLowerCase();

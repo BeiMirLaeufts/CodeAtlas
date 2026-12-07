@@ -217,7 +217,7 @@ final class GrammarPanel extends JPanel {
         String mode = leftmost.isSelected() ? "Linksableitung" : "Rechtsableitung";
         status.setForeground(Theme.TEXT);
         if (index == steps.size() - 1) {
-            status.setForeground(Theme.MINT);
+            status.setForeground(Theme.GREEN);
             status.setText("✓ " + mode + " fertig: " + steps.get(index).form()
                     + (trees.size() > 1 ? "  – ACHTUNG: es gibt mindestens 2 Bäume (mehrdeutig)." : ""));
         } else {
@@ -357,7 +357,7 @@ final class GrammarPanel extends JPanel {
             g.setStroke(new BasicStroke(2f));
             g.draw(circle);
             g.setColor(Theme.TEXT);
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.max(11, r * 0.95)));
+            g.setFont(Theme.sans(Font.BOLD, (int) Math.max(11, r * 0.95)));
             var fm = g.getFontMetrics();
             g.drawString(t.symbol, (float) (x - fm.stringWidth(t.symbol) / 2.0), (float) (y + fm.getAscent() / 2.0 - 2));
         }

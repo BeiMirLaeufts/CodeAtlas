@@ -165,7 +165,7 @@ final class TuringPanel extends JPanel {
         if (index == run.configs().size() - 1) {
             switch (run.status()) {
                 case ENDZUSTAND -> {
-                    status.setForeground(Theme.MINT);
+                    status.setForeground(Theme.GREEN);
                     status.setText("✓ Endzustand " + c.state() + " nach " + c.step() + " Schritten. Bandinhalt: »" + run.output() + "«");
                 }
                 case KEIN_UEBERGANG -> {
@@ -232,7 +232,7 @@ final class TuringPanel extends JPanel {
                 g.setStroke(new BasicStroke(head ? 3f : 1.5f));
                 g.drawRect(x, y, cell, cell);
                 g.setColor(symbol == TuringMachine.BLANK ? Theme.DIM : Theme.TEXT);
-                g.setFont(new Font(Font.MONOSPACED, Font.BOLD, cell / 2 + 4));
+                g.setFont(Theme.mono(Font.BOLD, cell / 2 + 4));
                 var fm = g.getFontMetrics();
                 String s = String.valueOf(symbol);
                 g.drawString(s, x + (cell - fm.stringWidth(s)) / 2, y + (cell + fm.getAscent()) / 2 - 3);
@@ -241,7 +241,7 @@ final class TuringPanel extends JPanel {
                     var triangle = new Polygon(new int[]{cx - 10, cx + 10, cx}, new int[]{y - 26, y - 26, y - 8}, 3);
                     g.setColor(Theme.GOLD);
                     g.fill(triangle);
-                    g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
+                    g.setFont(Theme.sans(Font.BOLD, 15));
                     String state = config.state() + (machine != null && machine.ends().contains(config.state()) ? " (Ende)" : "");
                     g.drawString(state, cx - g.getFontMetrics().stringWidth(state) / 2, y - 32);
                 }

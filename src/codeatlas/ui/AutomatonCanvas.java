@@ -251,7 +251,7 @@ final class AutomatonCanvas extends JComponent {
         edgeLabels.clear();
         if (automaton.states().isEmpty()) {
             g.setColor(Theme.DIM);
-            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+            g.setFont(Theme.sans(Font.PLAIN, 14));
             g.drawString("Noch leer: Werkzeug »Zustand« wählen und in die Fläche klicken, oder ein Beispiel laden.", 18, 30);
             g.dispose();
             return;
@@ -305,7 +305,7 @@ final class AutomatonCanvas extends JComponent {
         g.setColor(Theme.TEXT);
         String label = Automaton.display(name);
         int size = label.length() > 6 ? 10 : label.length() > 3 ? 12 : 14;
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(8, (int) (size * Math.max(scale, 0.75)))));
+        g.setFont(Theme.sans(Font.BOLD, Math.max(8, (int) (size * Math.max(scale, 0.75)))));
         FontMetrics fm = g.getFontMetrics();
         g.drawString(label, (float) (c.x - fm.stringWidth(label) / 2.0), (float) (c.y + fm.getAscent() / 2.0 - 2));
     }
@@ -350,7 +350,7 @@ final class AutomatonCanvas extends JComponent {
             double side = hasReverse ? 1 : 1;
             labelAt = new Point2D.Double(mx + nx * 13 * side, my + ny * 13 * side);
         }
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        g.setFont(Theme.sans(Font.BOLD, 14));
         FontMetrics fm = g.getFontMetrics();
         String label = text.toString();
         g.setColor(Theme.PANEL);

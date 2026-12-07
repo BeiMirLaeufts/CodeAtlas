@@ -24,7 +24,7 @@ final class CallTreeView extends JComponent {
     private CallTree tree = new CallTree();
     private final Map<CallTree.Node, Rectangle> bounds = new IdentityHashMap<>();
     private Dimension size = new Dimension(10, 10);
-    private final Font font = new Font(Font.MONOSPACED, Font.PLAIN, 12);
+    private final Font font = Theme.mono(Font.PLAIN, 12);
 
     void show(CallTree tree) {
         this.tree = tree;

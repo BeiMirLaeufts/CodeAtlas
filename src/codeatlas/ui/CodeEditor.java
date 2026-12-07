@@ -422,9 +422,9 @@ final class CodeEditor {
         var matcher = TOKENS.matcher(text);
         while (matcher.find()) {
             Color color = matcher.group("comment") != null ? Theme.DIM
-                    : matcher.group("string") != null ? Theme.GOLD
-                    : matcher.group("keyword") != null ? Theme.BLUE
-                    : matcher.group("type") != null ? Theme.MINT : Theme.GOLD;
+                    : matcher.group("string") != null ? Theme.GREEN
+                    : matcher.group("keyword") != null ? Theme.COPPER
+                    : matcher.group("type") != null ? Theme.BRASS : Theme.AMBER;
             doc.setCharacterAttributes(matcher.start(), matcher.end() - matcher.start(), foreground(color), false);
         }
     }

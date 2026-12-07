@@ -68,8 +68,8 @@ final class HeapView extends JComponent {
     private final List<Edge> edges = new ArrayList<>();
     private final List<Title> titles = new ArrayList<>();
     private Dimension size = new Dimension(10, 10);
-    private final Font small = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
-    private final Font bold = new Font(Font.SANS_SERIF, Font.BOLD, 12);
+    private final Font small = Theme.sans(Font.PLAIN, 11);
+    private final Font bold = Theme.sans(Font.BOLD, 12);
 
     HeapView() {
         setOpaque(false);

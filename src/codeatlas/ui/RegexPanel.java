@@ -170,7 +170,7 @@ final class RegexPanel extends JPanel {
         if (index == trace.size() - 1) {
             boolean ok = step.active().stream().anyMatch(nfa.accepting()::contains);
             text += ok ? "  →  Wort gehört zur Sprache ✓" : "  →  Wort gehört nicht zur Sprache ✗";
-            status.setForeground(ok ? Theme.MINT : Theme.GOLD);
+            status.setForeground(ok ? Theme.GREEN : Theme.AMBER);
         } else {
             status.setForeground(Theme.TEXT);
         }

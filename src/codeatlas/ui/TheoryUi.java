@@ -36,7 +36,7 @@ final class TheoryUi {
         area.setWrapStyleWord(true);
         area.setOpaque(false);
         area.setForeground(Theme.MUTED);
-        area.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        area.setFont(Theme.sans(Font.PLAIN, 13));
         area.setBorder(Theme.padding(4, 2, 4));
         return area;
     }
@@ -81,7 +81,7 @@ final class TheoryUi {
         chip.setContentAreaFilled(false);
         chip.setFocusPainted(false);
         chip.setOpaque(false);
-        chip.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        chip.setFont(Theme.sans(Font.BOLD, 12));
         chip.setBorder(Theme.padding(6, 10, 6));
         chip.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return chip;
@@ -337,7 +337,7 @@ final class TheoryUi {
             var task = (Tasks.Task) chooser.getSelectedItem();
             if (task == null) return;
             var result = task.check(task.input() == Tasks.Input.ZAHL ? answer.getText() : submission.get());
-            feedback.setForeground(result.ok() ? Theme.MINT : Theme.GOLD);
+            feedback.setForeground(result.ok() ? Theme.GREEN : Theme.AMBER);
             feedback.setText((result.ok() ? "✓ " : "✗ ") + result.message());
             if (result.ok()) {
                 progress.markDone(task.id());

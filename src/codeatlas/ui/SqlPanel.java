@@ -24,9 +24,6 @@ import java.util.List;
 
 /** SQL-Bereich: Editor, Tabellenübersicht und schrittweise Abarbeitung einer Abfrage. */
 final class SqlPanel extends JPanel {
-    private static final Color DROP_BG = new Color(0x4A2F34);
-    private static final Color DROP_FG = new Color(0xF29A9A);
-    private static final Color ERROR = new Color(0xF29A9A);
 
     private final JTextArea editor = new JTextArea();
     private final JTextArea messages = new JTextArea();
@@ -79,13 +76,19 @@ final class SqlPanel extends JPanel {
 
     // ------------------------------------------------------------- Aufbau
 
+    @Override
+    protected void paintComponent(java.awt.Graphics graphics) {
+        super.paintComponent(graphics);
+        Theme.paintHeaderFor(graphics, this);
+    }
+
     private JPanel toolbar() {
         // Eine umbrechende Leiste: Titel und Knöpfe rutschen bei Platzmangel in eine zweite Zeile.
         var band = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 8, 6));
         band.setOpaque(false);
         brand.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 0));
         brand.setOpaque(false);
-        brand.add(Theme.label("◈", 28, true, Theme.MINT));
+        brand.add(Theme.brandMark());
         brand.add(Theme.label("CodeAtlas", 25, true, Theme.TEXT));
         brand.add(brandSubtitle);
         band.add(brand);
@@ -116,13 +119,18 @@ final class SqlPanel extends JPanel {
         tree.setShowsRootHandles(true);
         tree.setBackground(Theme.PANEL);
         tree.setRowHeight(24);
-        var treeRenderer = new DefaultTreeCellRenderer();
+        var treeRenderer = new DefaultTreeCellRenderer() {
+            @Override
+            public Font getFont() {
+                return Fonts.safe(super.getFont(), getText());
+            }
+        };
         treeRenderer.setBackgroundNonSelectionColor(Theme.PANEL);
         treeRenderer.setBackgroundSelectionColor(Theme.GREEN_SURFACE);
         treeRenderer.setTextNonSelectionColor(Theme.TEXT);
         treeRenderer.setTextSelectionColor(Theme.TEXT);
         treeRenderer.setBorderSelectionColor(Theme.GREEN_SURFACE);
-        treeRenderer.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        treeRenderer.setFont(Fonts.sans(Font.PLAIN, 13));
         treeRenderer.setOpenIcon(null);
         treeRenderer.setClosedIcon(null);
         treeRenderer.setLeafIcon(null);
@@ -139,7 +147,7 @@ final class SqlPanel extends JPanel {
         messages.setName("sql-messages");
         styleText(messages, false);
         messages.setEditable(false);
-        messages.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        messages.setFont(Theme.sans(Font.PLAIN, 13));
         var scrollMessages = Theme.scroll(messages);
         scrollMessages.setPreferredSize(new Dimension(0, 90));
         scrollMessages.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.EDGE));
@@ -161,7 +169,7 @@ final class SqlPanel extends JPanel {
         top.add(chips, BorderLayout.NORTH);
         explanation.setName("sql-explanation");
         styleText(explanation, false);
-        explanation.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        explanation.setFont(Theme.sans(Font.PLAIN, 13));
         explanation.setEditable(false);
         explanation.setLineWrap(true);
         explanation.setWrapStyleWord(true);
@@ -271,15 +279,15 @@ final class SqlPanel extends JPanel {
         table.setForeground(Theme.TEXT);
         table.setGridColor(Theme.EDGE);
         table.setRowHeight(25);
-        table.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-        table.setShowVerticalLines(true);
+        table.setFont(Theme.sans(Font.PLAIN, 13));
+        table.setShowVerticalLines(false);
         table.setFillsViewportHeight(true);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setSelectionBackground(Theme.GREEN_SURFACE);
         table.setSelectionForeground(Theme.TEXT);
         table.getTableHeader().setBackground(Theme.SURFACE);
         table.getTableHeader().setForeground(Theme.TEXT);
-        table.getTableHeader().setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        table.getTableHeader().setFont(Theme.sans(Font.BOLD, 13));
         table.getTableHeader().setReorderingAllowed(false);
         table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
             @Override
@@ -290,8 +298,8 @@ final class SqlPanel extends JPanel {
                 setBorder(Theme.padding(0, 8, 0));
                 setHorizontalAlignment(value instanceof Number ? SwingConstants.RIGHT : SwingConstants.LEFT);
                 if (dropped) {
-                    setBackground(DROP_BG);
-                    setForeground(DROP_FG);
+                    setBackground(Theme.RED_SURFACE);
+                    setForeground(Theme.RED);
                 } else {
                     setBackground(selected ? Theme.GREEN_SURFACE : Theme.PANEL);
                     setForeground(value == null ? Theme.DIM : Theme.TEXT);
@@ -449,14 +457,14 @@ final class SqlPanel extends JPanel {
         }
         refreshTree();
         showMessages(outcomes, sb.toString().strip());
-        messages.setForeground(failed ? ERROR : Theme.TEXT);
+        messages.setForeground(failed ? Theme.RED : Theme.TEXT);
         if (withPipeline != null && !failed) {
             setStages(withPipeline.pipeline());
         } else if (failed) {
             clearStages("Fehler in der Anweisung – siehe Meldungen links unten");
             Outcome error = outcomes.get(outcomes.size() - 1);
             explanation.setText(error.message());
-            explanation.setForeground(ERROR);
+            explanation.setForeground(Theme.RED);
         } else {
             clearStages("Anweisung ausgeführt");
             explanation.setText(outcomes.get(outcomes.size() - 1).message());

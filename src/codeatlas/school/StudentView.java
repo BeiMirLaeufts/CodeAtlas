@@ -273,7 +273,7 @@ final class StudentView extends JPanel {
         summary.setText(blind ? "Ausgabe erzeugt – geprüft wird bei der Auswertung"
                 : outcome.summary() + (hidden > 0 && outcome.compiled() ? " (+ " + hidden + " versteckt)" : ""));
         summary.setForeground(!outcome.compiled() ? Ui.RED : blind ? Ui.GOLD
-                : outcome.total() > 0 && outcome.passed() == outcome.total() ? Ui.MINT : Ui.GOLD);
+                : outcome.total() > 0 && outcome.passed() == outcome.total() ? Ui.GREEN : Ui.GOLD);
         String hiddenLines = "";
         if (hidden > 0 && task != null) {
             var text = new StringBuilder();

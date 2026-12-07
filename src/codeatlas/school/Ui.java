@@ -10,39 +10,38 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.border.Border;
 import java.awt.Color;
-import java.awt.Cursor;
 import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
+import codeatlas.ui.Fonts;
 
 /** Gemeinsames Aussehen der Schulmodus-Oberfläche (passend zum dunklen CodeAtlas-Thema). */
 final class Ui {
-    static final Color BG = new Color(0x121923);
-    static final Color PANEL = new Color(0x1A2532);
-    static final Color SURFACE = new Color(0x223141);
-    static final Color EDGE = new Color(0x3B4B5B);
-    static final Color TEXT = new Color(0xF2F4F1);
-    static final Color MUTED = new Color(0xAEBDCB);
-    static final Color MINT = new Color(0x98E7C8);
-    static final Color GOLD = new Color(0xFFD27D);
-    static final Color RED = new Color(0xFF9C9C);
+    // Entsprechen den dunklen Werten von codeatlas.ui.Theme; Theme.adopt färbt sie im hellen Design um.
+    static final Color BG = new Color(0x1F1B18);
+    static final Color PANEL = new Color(0x2A2420);
+    static final Color SURFACE = new Color(0x342D27);
+    static final Color EDGE = new Color(0x4F4439);
+    static final Color TEXT = new Color(0xEFE6D8);
+    static final Color MUTED = new Color(0xC2B4A1);
+    static final Color MINT = new Color(0xC8943E);
+    static final Color GOLD = new Color(0xDD8450);
+    static final Color RED = new Color(0xE27A6A);
+    static final Color GREEN = new Color(0x7C9D57);
 
     private Ui() {}
 
     static JLabel label(String text, int size, boolean bold, Color color) {
         var label = new JLabel(text);
-        label.setFont(new Font(Font.SANS_SERIF, bold ? Font.BOLD : Font.PLAIN, size));
+        label.setFont(Fonts.safe(Fonts.sans(bold ? Font.BOLD : Font.PLAIN, size), text));
         label.setForeground(color);
         return label;
     }
 
     static JButton button(String text) {
-        return new FlatButton(text, false);
+        return codeatlas.ui.Look.button(text, false);
     }
 
     static JButton primary(String text) {
-        return new FlatButton(text, true);
+        return codeatlas.ui.Look.button(text, true);
     }
 
     static JTextArea area(int rows, boolean editable) {
@@ -53,14 +52,17 @@ final class Ui {
         area.setBackground(SURFACE);
         area.setForeground(TEXT);
         area.setCaretColor(TEXT);
+        // Logische Schrift: Ergebnistexte enthalten Symbole (✔ ✘), die nicht jede Schrift hat.
         area.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
         area.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        area.setSelectionColor(new Color(0x4A3A27));
+        area.setSelectedTextColor(TEXT);
         return area;
     }
 
     static JTextArea code(int rows) {
         JTextArea area = area(rows, true);
-        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        area.setFont(Fonts.mono(Font.PLAIN, 13));
         area.setLineWrap(false);
         return area;
     }
@@ -70,8 +72,8 @@ final class Ui {
         field.setBackground(SURFACE);
         field.setForeground(TEXT);
         field.setCaretColor(TEXT);
-        field.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(EDGE),
-                BorderFactory.createEmptyBorder(4, 6, 4, 6)));
+        field.setBorder(BorderFactory.createCompoundBorder(new codeatlas.ui.RoundBorder(6, false),
+                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
         return field;
     }
 
@@ -152,40 +154,5 @@ final class Ui {
     static void style(JComponent component) {
         component.setBackground(SURFACE);
         component.setForeground(TEXT);
-    }
-
-    private static final class FlatButton extends JButton {
-        private final boolean primary;
-
-        FlatButton(String text, boolean primary) {
-            super(text);
-            this.primary = primary;
-            setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
-            setContentAreaFilled(false);
-            setFocusPainted(false);
-            setOpaque(false);
-            setBorder(padding(6, 11, 6));
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setForeground(primary ? BG : TEXT);
-        }
-
-        @Override
-        public void setEnabled(boolean enabled) {
-            super.setEnabled(enabled);
-            setForeground(!enabled ? EDGE : primary ? BG : TEXT);
-        }
-
-        @Override
-        protected void paintComponent(Graphics graphics) {
-            var g = (Graphics2D) graphics.create();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            Color fill = isEnabled() && primary ? MINT : SURFACE;
-            g.setColor(getModel().isRollover() && isEnabled() ? fill.brighter() : fill);
-            g.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
-            g.setColor(isFocusOwner() ? GOLD : EDGE);
-            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-            g.dispose();
-            super.paintComponent(graphics);
-        }
     }
 }

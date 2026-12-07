@@ -216,7 +216,7 @@ final class GraphEditor extends JPanel {
     }
 
     private JButton toolButton(String title, Runnable action) {
-        JButton button = Theme.button(title, false);
+        JButton button = Theme.compactButton(title, false);
         button.setFocusable(false);
         button.addActionListener(event -> action.run());
         return button;

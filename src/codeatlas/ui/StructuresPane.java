@@ -79,7 +79,7 @@ final class StructuresPane extends JPanel {
             body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
             body.setOpaque(false);
             var event = Theme.label(callTree.event.isEmpty() ? " " : callTree.event, 13, true,
-                    callTree.event.startsWith("Rücksprung") ? Theme.MINT : Theme.GOLD);
+                    callTree.event.startsWith("Rücksprung") ? Theme.GREEN : Theme.AMBER);
             event.setBorder(Theme.padding(0, 12, 6));
             event.setAlignmentX(LEFT_ALIGNMENT);
             body.add(event);

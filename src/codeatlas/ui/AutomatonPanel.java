@@ -267,7 +267,7 @@ final class AutomatonPanel extends JPanel {
         if (index == trace.size() - 1) {
             boolean ok = step.active().stream().anyMatch(automaton.accepting()::contains);
             text += ok ? "  →  akzeptiert ✓" : "  →  verworfen ✗";
-            status.setForeground(ok ? Theme.MINT : Theme.GOLD);
+            status.setForeground(ok ? Theme.GREEN : Theme.AMBER);
         } else {
             status.setForeground(Theme.TEXT);
         }
