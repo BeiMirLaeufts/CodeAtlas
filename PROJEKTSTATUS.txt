@@ -453,3 +453,16 @@ OFFEN
              Test: checks/TourCheck.java (Screenshots: Argument = Zielordner).
              OFFEN: Kein „Probier es aus“-Knopf (Rundgang führt nichts selbst aus);
              SQL-/Theorie-Schritt leuchten nur den Tab-Reiter aus, nicht den Inhalt.
+
+UMGESETZT: Design „Werkstatt“ (dunkel) und „Eiche/Papier“ (hell)
+  - Theme.java: warme Paletten (Anthrazit/Messing/Kupfer/Walnuss bzw. Papier/Holz/Espresso), neue Namen BRASS,
+    COPPER, WOOD, WOOD_LIGHT, IRON, GREEN, AMBER (alte Namen MINT/GOLD/BLUE bleiben, Werte neu).
+  - WorkshopUi.java: Karteireiter mit Messing-Unterstrich, schlanke Scrollbalken, Kupfer-Schieber, Schaltflächen mit
+    Hover/Pressed/Fokus, Auswahlfeld, Teiler, Fortschrittsbalken, Häkchen-Symbole. Karten mit Rundung, Schatten, Nieten;
+    Kopfbereich mit dezenter Holzmaserung und Messingleiste (Java2D, gecacht).
+  - Fonts.java: Schriftfallback (Inter, SF Pro Text, Segoe UI, Helvetica Neue / JetBrains Mono, SF Mono, Menlo, Consolas);
+    Fonts.safe weicht für Texte mit Symbolen (▾ ✔ ◈) auf die logische Schrift aus.
+  - Syntaxfarben warm; Komplexitätskurven themenabhängig; Schulmodus-Schaltflächen über Look.button.
+  - App-Symbol: AppIcon (Java2D), tools/Icon.java -> packaging/icon/*.png und packaging/CodeAtlas.icns,
+    Fenster/Dock-Symbol in Main, build-mac-app.sh bindet das icns ein.
+  OFFEN: SchoolCheck ist unter Last flackrig (auch auf dem Basis-Stand), einzeln läuft er grün.
