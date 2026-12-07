@@ -8,7 +8,7 @@ public final class Trace {
 
     public enum Kind {
         SCALAR("Wert"), OBJECT("Objekt"), QUEUE("Queue"), STACK("Stack"),
-        ARRAY("Array"), LIST("Liste"), SET("Set");
+        ARRAY("Array"), LIST("Liste"), SET("Set"), MAP("Map");
 
         private final String label;
 
