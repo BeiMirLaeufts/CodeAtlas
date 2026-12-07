@@ -738,7 +738,11 @@ public class SchoolCheck {
     }
 
     private static void performanceCheck() {
-        Task task = newTask();
+        // Hier zählt der Durchsatz, nicht das Zeitlimit: großzügige Limits, damit ein belasteter Rechner
+        // (vier JVM-Starts gleichzeitig) den Check nicht zufällig kippt.
+        Task base = newTask();
+        Task task = new Task(null, base.title(), base.description(), base.hints(), base.starterCode(), base.fileName(),
+                base.due(), base.tests().stream().map(t -> new TestSpec(t.name(), t.kind(), t.input(), t.expected(), 15_000)).toList());
         var submissions = new ArrayList<Submission>();
         for (int i = 0; i < 28; i++) submissions.add(new Submission(task.id(), "Schüler " + i, "Main.java", CORRECT, ""));
         long start = System.nanoTime();

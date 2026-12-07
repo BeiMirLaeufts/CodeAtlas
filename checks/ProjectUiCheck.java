@@ -70,8 +70,11 @@ public class ProjectUiCheck {
             SwingUtilities.invokeAndWait(() -> {
                 var slider = find(app, JSlider.class, s -> true);
                 check(slider.getMaximum() > 5, "Keine Schritte: " + slider.getMaximum());
+                // Die Ausgabe zeigt nur, was bis zum aktuellen Schritt erzeugt wurde: ans Ende springen.
+                slider.setValue(slider.getMaximum());
                 var console = find(app, JTextArea.class, area -> !area.isEditable() && area.getText().contains("150"));
                 check(console != null, "Ausgabe 150 fehlt (Eingabe nicht übernommen?)");
+                slider.setValue(0);
                 press(app, "bpNext");
                 check(app.project().currentPath().equals("Konto.java"), "F8 wechselt nicht zur Datei Konto.java");
                 var tabs = find(app, JTable.class, t -> true);
