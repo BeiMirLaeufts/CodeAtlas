@@ -50,7 +50,26 @@ UMGESETZT
     Schrittweise-Ausführen ausgeblendet, ein eigenes Paket codeatlas.lesson
     nicht mehr.
 
+AUSLIEFERUNG UND DOKUMENTATION
+[x] .github/workflows/ci.yml: Bauen und --check (headless) unter Linux, macOS,
+    Windows, JAR als Artefakt, dazu Paket-Selbsttest unter Linux.
+[x] .github/workflows/release.yml: Tag v* baut dmg (macOS arm64 und Intel) und
+    msi (Windows) mit gebündeltem JDK und hängt sie an ein GitHub-Release.
+[x] packaging/build-installer.java: jlink-Runtime (java.desktop, jdk.compiler,
+    jdk.jdi, jdk.jdwp.agent u. a.) und jpackage; --selftest prüft die Module.
+[x] Start-CodeAtlas.command/.cmd prüfen JDK-Version (>= 21) und Vollständigkeit
+    (jdk.compiler, jdk.jdi) mit deutscher Fehlermeldung.
+[x] README.md, docs/LEHRKRAFT.md, docs/SCHUELER.md, docs/ENTWICKLUNG.md.
+[x] tools/Screenshot.java erzeugt docs/images/*.png ohne Bildschirmserver.
+
 GEPRÜFT
+[x] Linux: java packaging/build-installer.java --selftest baut ein app-image
+    (70 MB). Mit dessen gebündeltem bin/java bestehen TraceCheck und
+    WorkbenchCheck; der Launcher läuft unter Xvfb ohne Fehler.
+[x] Starter (.command) mit JDK 21, Java 17 und einer unvollständigen JRE
+    sowie ohne Java: jeweils korrekte Meldung bzw. Start.
+[ ] Start-CodeAtlas.cmd, dmg und msi sowie beide Workflows nicht ausgeführt
+    (kein Windows/macOS/GitHub-Zugriff in dieser Umgebung).
 [x] JDK 21 unter Linux: echter BFS-/DFS-Lauf, Codeänderung, gerichteter
     Testgraph, Variablen, Queue, Stack, Array, Liste und Datei mit Paketname.
 [x] Syntaxfehler, Laufzeitfehler und Begrenzung einer mehrzeiligen Schleife.
@@ -78,8 +97,9 @@ GRENZEN DIESER VERSION
 OFFEN
 [ ] GitHub-Repository: erster Push, sobald Schreibzugriff freigegeben ist.
     origin: https://github.com/BeiMirLaeufts/CodeAtlas.git
-[ ] Native macOS- und Windows-Pakete mit gebündeltem JDK sowie echte
-    Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
+[ ] Echte Starttests der Pakete (dmg, msi) auf einem Apple-Silicon-Mac, einem
+    Intel-Mac und einem Windows-Gerät; die Workflows wurden noch nie auf
+    GitHub ausgeführt. Signierung/Notarisierung der Pakete fehlt.
 [ ] Baumvisualisierung und Rekursion mit frei zugeordneten Feldern.
 [ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
 [ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
@@ -96,3 +116,6 @@ OFFEN
              Sammlungen, JVM-Hinweise gefiltert, Schrittfilter präzisiert).
              Ein Test zeigte: Auf Rechnern mit gesetztem JAVA_TOOL_OPTIONS
              schlug java Build.java --check bisher fehl.
+07.12.2026 – Auslieferung: CI- und Release-Workflow, Installer-Skript mit
+             jlink/jpackage, robustere Starter, README und docs/, Screenshot-
+             Werkzeug.
