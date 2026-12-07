@@ -50,7 +50,33 @@ UMGESETZT
     Schrittweise-Ausführen ausgeblendet, ein eigenes Paket codeatlas.lesson
     nicht mehr.
 
+UMGESETZT – Editor, Mehrdatei-Projekte, Schülerfreundlichkeit
+[x] Mehrdatei-Projekte: Projektordner öffnen (rekursiv, Pakete), Dateibaum und Tabs,
+    neue Datei/umbenennen/entfernen, Main-Klasse wählbar (Projekt ▾), alle
+    Dateien werden gemeinsam kompiliert, Schritte laufen auch in Methoden
+    anderer Dateien (Step.file, Aufrufstapel mit Klassennamen).
+[x] Editor: Auto-Einrückung, automatisches Schließen/Überschreiben von Klammern
+    und Anführungszeichen, Klammerpaar-Markierung, Kommentieren (Strg/Cmd+/),
+    Tab/Umschalt+Tab, Suchen/Ersetzen (Strg/Cmd+F), Schriftgröße (Strg/Cmd +, -, 0),
+    Undo/Redo, Fehlerzeilen rot im Editor und in der Zeilenleiste.
+[x] Haltepunkte: Klick auf Zeilennummer oder F9. F8/Umschalt+F8 und die Schaltfläche
+    „Haltepunkt“ springen in der aufgezeichneten Zeitleiste dorthin.
+[x] Tastatur: F5 Ausführen, F10 Schritt über Aufruf, F11 Schritt hinein,
+    Umschalt+F10/F11 rückwärts, Alt+Pfeile/Pos1/Ende für die Zeitleiste.
+[x] Eingabe: Tab „Eingabe“ füllt System.in (Scanner); fehlende Eingaben werden erklärt.
+[x] Verständliche Fehler: Tab „Probleme“ mit Datei, Zeile und deutscher Erklärung für
+    Compilerfehler, NullPointerException, ArrayIndexOutOfBounds, ArithmeticException,
+    NumberFormatException, ClassCastException, InputMismatch/NoSuchElement,
+    Endlosschleife (Schrittlimit) und endlose Rekursion. Klick springt zur Zeile.
+[x] Bedienung: Hell/Dunkel-Design, Oberflächenskalierung 100–200 % für den Beamer
+    (Ansicht ▾), Tastaturbedienung der Zeitleiste.
+    Neue Klassen: ProjectPane, EditorMenus, EditorText, FindBar, ProblemsPane,
+    StepNavigator (ui); RunRequest, ErrorExplainer (trace); Problem (model).
+
 GEPRÜFT
+[x] Neue Abnahmetests in Build.java --check: ProjectCheck (Mehrdatei, Pakete, Eingabe,
+    Fehlererklärungen), EditorCheck (Editorlogik, Projektordner), ProjectUiCheck
+    (Ordner öffnen, Lauf mit Eingabe, F8/F10/F11, Fehlerzeile, Theme, Skalierung).
 [x] JDK 21 unter Linux: echter BFS-/DFS-Lauf, Codeänderung, gerichteter
     Testgraph, Variablen, Queue, Stack, Array, Liste und Datei mit Paketname.
 [x] Syntaxfehler, Laufzeitfehler und Begrenzung einer mehrzeiligen Schleife.
@@ -62,7 +88,7 @@ GEPRÜFT
     Schritte, Hinweiszeile in der Ausgabe. java Build.java --check besteht.
 
 GRENZEN DIESER VERSION
-- Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
+- Startet ein Projekt aus einer oder mehreren Java-Dateien (eine Main-Datei). Lehrbeispiele verwenden die Graph-API
   aus codeatlas.lesson. Für eigene Graphklassen hilft die Variablenansicht,
   bis eine freie Zuordnung von Knoten- und Kantenfeldern verfügbar ist.
 - Die Graphansicht übernimmt node und visited aus den Beispielen.
@@ -82,8 +108,11 @@ OFFEN
     Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
 [ ] Baumvisualisierung und Rekursion mit frei zugeordneten Feldern.
 [ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
-[ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
-    Graph-Editor mit direkter Knoten- und Kantenbearbeitung.
+[ ] Frei zuordenbare Graphrollen und grafischer Graph-Editor mit direkter
+    Knoten- und Kantenbearbeitung.
+[ ] Eingabe ist vorab festgelegt (kein interaktives Scanner-Fenster während des
+    Laufs). Haltepunkte springen in der Zeitleiste, stoppen die Aufzeichnung nicht.
+    Tabs lassen sich nur über „Projekt ▾“ schließen (Datei entfernen).
 [ ] SQLite-Bereich mit Tabellen und nachvollziehbaren Zwischenergebnissen.
 [ ] Schulmodus: GitHub-Anmeldung, Rollen, Aufgaben und Abgaben.
 
@@ -96,3 +125,7 @@ OFFEN
              Sammlungen, JVM-Hinweise gefiltert, Schrittfilter präzisiert).
              Ein Test zeigte: Auf Rechnern mit gesetztem JAVA_TOOL_OPTIONS
              schlug java Build.java --check bisher fehl.
+07.12.2026 – Editor-Paket: Mehrdatei-Projekte, Haltepunkte, Suchen/Ersetzen,
+             Eingabe für System.in, deutsche Fehlererklärungen, Hell/Dunkel,
+             Beamer-Skalierung, Tastenkürzel. Neue Tests ProjectCheck,
+             EditorCheck, ProjectUiCheck in Build.java --check.
