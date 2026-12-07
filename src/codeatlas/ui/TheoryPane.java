@@ -31,6 +31,7 @@ public final class TheoryPane extends JPanel {
         grammar = new GrammarPanel(progress, changed);
         turing = new TuringPanel(progress, changed);
         complexity = new ComplexityPanel(progress, changed);
+        tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         tabs.addTab("Lernpfad", learn);
         tabs.addTab("1 Automaten", automata);
         tabs.addTab("2 Reguläre Ausdrücke", regex);

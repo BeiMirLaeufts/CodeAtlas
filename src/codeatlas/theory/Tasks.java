@@ -26,6 +26,8 @@ public final class Tasks {
     }
 
     private static final int MAX_LEN = 7;
+    /** Grammatiken werden bis zu dieser Länge getestet (CYK mit zwischengespeicherter Normalform). */
+    private static final int MAX_LEN_GRAMMAR = 12;
 
     private static List<Task> tasks;
 
@@ -62,7 +64,11 @@ public final class Tasks {
 
     /** Prüft eine Sprache: liefert das kürzeste Gegenbeispiel (Wort, erwartet) oder null. */
     static Feedback compare(Predicate<String> actual, Predicate<String> expected, String alphabet, String what) {
-        for (String w : words(alphabet, MAX_LEN)) {
+        return compare(actual, expected, alphabet, what, MAX_LEN);
+    }
+
+    static Feedback compare(Predicate<String> actual, Predicate<String> expected, String alphabet, String what, int maxLen) {
+        for (String w : words(alphabet, maxLen)) {
             boolean should = expected.test(w);
             boolean does = actual.test(w);
             if (should != does) {
@@ -75,11 +81,29 @@ public final class Tasks {
     }
 
     static final String OK_SUFFIX = " – geprüft an allen Wörtern bis Länge " + MAX_LEN + ".";
+    static final String OK_EXACT = " – exakt geprüft: Dein Automat ist äquivalent zur Musterlösung (kein Stichprobentest).";
+    static final String OK_GRAMMAR = " – geprüft an allen Wörtern bis Länge " + MAX_LEN_GRAMMAR
+            + ". Das ist ein Test, kein Beweis: Bei längeren Wörtern könnte noch ein Unterschied auftreten.";
+
+    /** Exakter Vergleich mit einer Musterlösung über das kürzeste unterscheidende Wort. */
+    static Feedback equivalent(Automaton mine, Automaton reference, String what) {
+        String w = Automaton.distinguishingWord(mine, reference);
+        if (w == null) return null;
+        boolean should = reference.accepts(w);
+        return new Feedback(false, "Gegenbeispiel: " + show(w) + " sollte " + (should ? "akzeptiert" : "abgelehnt")
+                + " werden, wird aber " + (should ? "abgelehnt" : "akzeptiert") + ". (" + what + ")");
+    }
+
+    private static Automaton regexRef(String pattern) {
+        return Regex.parse(pattern).toNfa();
+    }
 
     private static Task automaton(String id, String title, String text, String hint, String alphabet,
-                                  Predicate<String> language, boolean needDfa, int maxStates) {
+                                  Automaton reference, boolean needDfa, int maxStates) {
         return new Task(id, Modul.AUTOMATEN, title, text, hint, Input.AUTOMAT, submission -> {
             Automaton a = Automaton.fromText(submission);
+            String noStart = a.problem(null);
+            if (noStart != null) return new Feedback(false, noStart);
             if (needDfa && !a.isDeterministic()) {
                 return new Feedback(false, "Gefordert ist ein DEA: ohne ε-Übergänge und mit höchstens einem Übergang je Zustand und Zeichen.");
             }
@@ -87,7 +111,9 @@ public final class Tasks {
                 return new Feedback(false, "Der DEA ist nicht vollständig: Es fehlt ein Übergang für eines der Zeichen aus {"
                         + alphabet + "}. Ergänze einen Fehlerzustand.");
             }
-            Feedback f = compare(a::accepts, language, alphabet, "Gib dieses Wort in die Simulation ein und verfolge den Weg");
+            String problem = a.problem(alphabetSet(alphabet));
+            if (problem != null) return new Feedback(false, problem);
+            Feedback f = equivalent(a, reference, "Gib dieses Wort in die Simulation ein und verfolge den Weg");
             if (f != null) return f;
             if (maxStates > 0) {
                 int minimal = a.minimize().states().size();
@@ -96,7 +122,7 @@ public final class Tasks {
                             + " Zustände. Es geht mit " + maxStates + ". Tipp: Zustände mit gleichem Verhalten zusammenlegen (Minimierung; minimal wären " + minimal + ").");
                 }
             }
-            return new Feedback(true, "Richtig" + OK_SUFFIX);
+            return new Feedback(true, "Richtig" + OK_EXACT);
         });
     }
 
@@ -106,19 +132,21 @@ public final class Tasks {
         return set;
     }
 
-    private static Task regex(String id, String title, String text, String hint, String alphabet, Predicate<String> language) {
+    private static Task regex(String id, String title, String text, String hint, String alphabet, Automaton reference) {
         return new Task(id, Modul.REGEX, title, text, hint, Input.REGEX, submission -> {
             Automaton nfa = Regex.parse(submission.strip()).toNfa();
-            Feedback f = compare(nfa::accepts, language, alphabet, "Ausdruck: " + submission.strip());
-            return f != null ? f : new Feedback(true, "Richtig" + OK_SUFFIX);
+            String problem = nfa.problem(alphabetSet(alphabet));
+            if (problem != null) return new Feedback(false, problem);
+            Feedback f = equivalent(nfa, reference, "Ausdruck: " + submission.strip());
+            return f != null ? f : new Feedback(true, "Richtig" + OK_EXACT);
         });
     }
 
     private static Task grammar(String id, String title, String text, String hint, String alphabet, Predicate<String> language) {
         return new Task(id, Modul.GRAMMATIK, title, text, hint, Input.GRAMMATIK, submission -> {
             Grammar g = Grammar.parse(submission);
-            Feedback f = compare(g::cykAccepts, language, alphabet, "CYK-Test");
-            return f != null ? f : new Feedback(true, "Richtig" + OK_SUFFIX);
+            Feedback f = compare(g::cykAccepts, language, alphabet, "CYK-Test", MAX_LEN_GRAMMAR);
+            return f != null ? f : new Feedback(true, "Richtig" + OK_GRAMMAR);
         });
     }
 
@@ -126,14 +154,27 @@ public final class Tasks {
         return new Task(id, module, title, text, hint, Input.ZAHL, submission -> {
             long value;
             try {
-                value = Long.parseLong(submission.strip().replace(".", "").replace("_", ""));
+                value = parseWholeNumber(submission);
             } catch (NumberFormatException e) {
-                return new Feedback(false, "Bitte eine ganze Zahl eingeben.");
+                return new Feedback(false, "Bitte eine ganze Zahl eingeben (Tausendertrenner wie 1.048.576 oder 1 048 576 sind erlaubt).");
             }
             return value == answer
                     ? new Feedback(true, "Richtig. " + explanation)
                     : new Feedback(false, "Nicht ganz (" + value + "). Tipp: " + hint);
         });
+    }
+
+    /**
+     * Liest eine ganze Zahl in deutscher Schreibweise: Punkt, Leerzeichen und Unterstrich gelten nur als Tausendertrenner
+     * (Gruppen zu genau drei Ziffern), sonst wird abgelehnt – »2.0« ist also nicht 20.
+     */
+    static long parseWholeNumber(String text) {
+        String t = text.strip().replace('\u00a0', ' ').replace('\u202f', ' ');
+        if (t.matches("[+-]?\\d+")) return Long.parseLong(t);
+        if (t.matches("[+-]?\\d{1,3}([. _]\\d{3})+") && t.replaceAll("[0-9+-]", "").chars().distinct().count() == 1) {
+            return Long.parseLong(t.replaceAll("[. _]", ""));
+        }
+        throw new NumberFormatException(text);
     }
 
     private static boolean evenZeros(String w) {
@@ -162,7 +203,7 @@ public final class Tasks {
                                      Function<String, String> expected) {
         return new Task(id, Modul.TURING, title, text, hint, Input.TURING, submission -> {
             TuringMachine tm = TuringMachine.fromText(submission);
-            for (String w : words(alphabet, 4)) {
+            for (String w : words(alphabet, alphabet.length() == 1 ? 12 : 6)) {
                 var run = tm.run(w, 2000);
                 String want = expected.apply(w);
                 if (!run.accepted()) {
@@ -175,7 +216,8 @@ public final class Tasks {
                             + "«, die Maschine hinterlässt »" + run.output() + "«.");
                 }
             }
-            return new Feedback(true, "Richtig – geprüft an allen Eingaben bis Länge 4 über {" + alphabet + "}.");
+            return new Feedback(true, "Richtig – geprüft an allen Eingaben bis Länge " + (alphabet.length() == 1 ? 12 : 6) + " über {" + alphabet
+                    + "} (ein Test, kein Beweis).");
         });
     }
 
@@ -184,32 +226,42 @@ public final class Tasks {
         t.add(automaton("auto-gerade0", "Gerade viele Nullen",
                 "Baue einen Automaten über {0,1}, der genau die Wörter mit gerade vielen 0 akzeptiert (0 Nullen zählen als gerade).",
                 "Zwei Zustände genügen: »gerade bisher« und »ungerade bisher«. Eine 1 ändert nichts.",
-                "01", Tasks::evenZeros, false, 0));
+                "01", regexRef("1*(01*01*)*"), false, 0));
         t.add(automaton("auto-endet-ab", "Endet auf ab",
                 "Baue einen Automaten (auch ein NEA ist erlaubt) über {a,b}, der genau die Wörter akzeptiert, die auf »ab« enden.",
                 "Im NEA darfst du »raten«, wann das Ende beginnt: Schleife in q0, dann a und b zum Endzustand.",
-                "ab", w -> w.endsWith("ab"), false, 0));
+                "ab", regexRef("(a|b)*ab"), false, 0));
         t.add(automaton("auto-enthaelt11", "Enthält 11 (vollständiger DEA)",
                 "Baue einen vollständigen DEA über {0,1} für alle Wörter, die das Teilwort »11« enthalten.",
                 "Drei Zustände: noch keine 1 / eben eine 1 gelesen / »11« gefunden (Endzustand mit Schleifen für 0 und 1).",
-                "01", w -> w.contains("11"), true, 0));
+                "01", regexRef("(0|1)*11(0|1)*"), true, 0));
         t.add(automaton("auto-mod3", "Durch 3 teilbar",
                 "Binärzahlen werden von links nach rechts gelesen. Baue einen DEA mit höchstens 3 Zuständen für alle Wörter über {0,1}, deren Wert durch 3 teilbar ist (ε zählt als 0).",
                 "Merke dir den Rest r. Lies Bit b: neuer Rest = (2·r + b) mod 3. Zustände = Reste 0, 1, 2.",
-                "01", w -> w.isEmpty() || Long.parseLong(w, 2) % 3 == 0, true, 3));
+                "01", Automaton.fromText("""
+                        Zustände: r0, r1, r2
+                        Start: r0
+                        Akzeptierend: r0
+                        r0 -0-> r0
+                        r0 -1-> r1
+                        r1 -0-> r2
+                        r1 -1-> r0
+                        r2 -0-> r1
+                        r2 -1-> r2
+                        """), true, 3));
 
         t.add(regex("regex-a-bis-b", "Beginnt mit a, endet mit b",
                 "Schreibe einen regulären Ausdruck über {a,b} für alle Wörter, die mit a beginnen und mit b enden (mindestens Länge 2).",
                 "Anfang a, beliebige Mitte, Ende b: a(a|b)*b",
-                "ab", w -> w.length() >= 2 && w.startsWith("a") && w.endsWith("b")));
+                "ab", regexRef("a(a|b)*b")));
         t.add(regex("regex-ohne11", "Kein 11",
                 "Schreibe einen regulären Ausdruck über {0,1} für alle Wörter, die nicht das Teilwort »11« enthalten.",
                 "Jede 1 muss von einer 0 gefolgt werden, außer am Ende: (0|10)*1? ",
-                "01", w -> !w.contains("11")));
+                "01", regexRef("(0|10)*1?")));
         t.add(regex("regex-zwei-a", "Mindestens zwei a",
                 "Schreibe einen regulären Ausdruck über {a,b} für alle Wörter mit mindestens zwei a.",
                 "b* a b* a (a|b)*",
-                "ab", w -> w.chars().filter(c -> c == 'a').count() >= 2));
+                "ab", regexRef("b*ab*a(a|b)*")));
 
         t.add(grammar("gram-anbn", "aⁿbⁿ",
                 "Gib eine Grammatik an, die genau die Wörter aⁿbⁿ (n ≥ 0) über {a,b} erzeugt: ε, ab, aabb, aaabbb, …",
@@ -241,7 +293,7 @@ public final class Tasks {
                 "Lies von links nach rechts und merke dir die Parität im Zustand (wie im Automaten).",
                 Input.TURING, submission -> {
             TuringMachine tm = TuringMachine.fromText(submission);
-            for (String w : words("ab", 5)) {
+            for (String w : words("ab", 8)) {
                 var run = tm.run(w, 2000);
                 boolean even = w.chars().filter(c -> c == 'a').count() % 2 == 0;
                 if (run.status() == TuringMachine.Status.SCHRITTLIMIT) {
@@ -253,7 +305,7 @@ public final class Tasks {
                             + ", " + (run.accepted() ? "hält aber im Endzustand." : "hält aber nicht im Endzustand."));
                 }
             }
-            return new Feedback(true, "Richtig – geprüft an allen Eingaben bis Länge 5.");
+            return new Feedback(true, "Richtig – geprüft an allen Eingaben bis Länge 8 (ein Test, kein Beweis).");
         }));
 
         t.add(numeric("komp-linear", Modul.KOMPLEXITAET, "Lineare Suche",

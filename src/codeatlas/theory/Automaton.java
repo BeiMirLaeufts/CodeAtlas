@@ -166,6 +166,7 @@ public final class Automaton {
 
     /** Potenzmengenkonstruktion NEA → DEA, jeder Schritt wird protokolliert. */
     public SubsetResult toDfa() {
+        if (start == null) throw new IllegalArgumentException("Kein Startzustand gesetzt – ohne Start lässt sich nichts umwandeln.");
         var dfa = new Automaton();
         var steps = new ArrayList<SubsetStep>();
         var alphabet = alphabet();
@@ -202,6 +203,7 @@ public final class Automaton {
 
     /** Minimierung (Äquivalenzklassen nach Moore) eines DEA; ein NEA wird zuvor umgewandelt. */
     public Automaton minimize() {
+        if (start == null) throw new IllegalArgumentException("Kein Startzustand gesetzt – ohne Start lässt sich nichts minimieren.");
         Automaton dfa = isDeterministic() ? this : toDfa().dfa();
         var alphabet = dfa.alphabet();
         var reachable = new LinkedHashSet<String>();
@@ -283,6 +285,24 @@ public final class Automaton {
             for (char c : alphabet) {
                 var next = new Pair(a.closure(a.move(p.x, c)), b.closure(b.move(p.y, c)));
                 if (seen.add(next)) queue.add(Map.entry(next, entry.getValue() + c));
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Prüft, ob der Automat für eine Aufgabe brauchbar ist: Startzustand vorhanden und nur Zeichen aus dem Alphabet
+     * (ε ausgenommen). Liefert eine deutsche Fehlermeldung oder null.
+     */
+    public String problem(Set<Character> alphabet) {
+        if (start == null) return "Kein Startzustand gesetzt. Ergänze eine Zeile »Start: q0«.";
+        if (alphabet != null) {
+            for (var t : transitions) {
+                if (t.symbol != EPS && !alphabet.contains(t.symbol)) {
+                    return "Zeichen »" + t.symbol + "« im Übergang " + t.from + " -" + t.symbol + "-> " + t.to
+                            + " ist nicht im Alphabet {" + alphabet.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","))
+                            + "}.";
+                }
             }
         }
         return null;
@@ -385,6 +405,9 @@ public final class Automaton {
             }
         }
         if (a.states.isEmpty()) throw new IllegalArgumentException("Der Automat hat keine Zustände");
+        if (pendingStart == null || pendingStart.isEmpty()) {
+            throw new IllegalArgumentException("Kein Startzustand gesetzt. Ergänze eine Zeile »Start: " + a.states.iterator().next() + "«.");
+        }
         if (!a.hasPositions()) a.autoLayout();
         return a;
     }

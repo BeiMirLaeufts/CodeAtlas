@@ -124,6 +124,65 @@ public class SqlEngineCheck {
         error(school, "CREATE TABLE kurse (a INTEGER)", "gibt es schon");
         error(school, "DELETE FROM schueler WHERE", "unvollständig");
         error(school, "UPDATE schueler name = 'x'", "SET");
+
+        // Nachbesserungen: Spaltennummern, Aliase, Rundung, Überschriften, Überlauf, Typaffinität
+        eq("GROUP BY Spaltennummer", result(school, "SELECT note, COUNT(*) FROM noten GROUP BY 1 HAVING COUNT(*) > 1 ORDER BY 1"),
+                "[1, 3][2, 4][3, 2]");
+        error(school, "SELECT note FROM noten GROUP BY 5", "GROUP BY 5 passt nicht");
+        error(school, "SELECT note FROM noten GROUP BY 0", "GROUP BY 0 passt nicht");
+        eq("Alias in GROUP BY", result(school, "SELECT klasse AS k, COUNT(*) FROM schueler GROUP BY k ORDER BY k"), "[10a, 3][10b, 3]");
+        eq("Alias in HAVING", result(school, "SELECT klasse, COUNT(*) AS c FROM schueler GROUP BY klasse HAVING c > 2 ORDER BY klasse"),
+                "[10a, 3][10b, 3]");
+        eq("Alias in ORDER BY (Ausdruck)", result(school, "SELECT name, geburtsjahr AS j FROM schueler ORDER BY j + 0 DESC, name LIMIT 1"),
+                "[Emma Voigt, 2010]");
+        error(school, "SELECT klasse AS k FROM schueler WHERE k = '10a'", "Aliase aus SELECT gelten in WHERE noch nicht");
+        eq("ROUND halb weg von 0", result(school, "SELECT ROUND(-2.5), ROUND(2.5), ROUND(2.675, 2), ROUND(0.5)"), "[-3.0, 3.0, 2.67, 1.0]");
+        eq("SUBSTR wie SQLite", result(school, "SELECT SUBSTR('hello', -3), SUBSTR('hello', 0, 2), SUBSTR('hello', 2, 3), SUBSTR('hello', 9)"),
+                "[llo, h, ell, ]");
+        eq("Überschrift mit Klammern", last(school, "SELECT (2 + 3) * 4, ROUND(3.14159, 2), 1e3").pipeline().columns().toString(),
+                "[(2 + 3) * 4, ROUND(3.14159, 2), 1e3]");
+        eq("Exponent-Literal", result(school, "SELECT 1e3, 2.5E-1"), "[1000.0, 0.25]");
+        error(school, "SELECT 9223372036854775807 + 1", "Zahl zu groß");
+        error(school, "SELECT -9223372036854775807 - 2", "Zahl zu groß");
+        error(school, "SELECT 4611686018427387904 * 2", "Zahl zu groß");
+        eq("Text/Zahl wie SQLite (Literale)", result(school, "SELECT '3' = 3, 3 = 3.0, 'a' > 1"), "[0, 1, 1]");
+        eq("Affinität: Zahlenspalte gegen Text", result(school, "SELECT COUNT(*) FROM schueler WHERE geburtsjahr = '2009'"), "[4]");
+        eq("Affinität: Textspalte gegen Zahl", result(school, "SELECT COUNT(*) FROM schueler WHERE klasse > 5"), "[0]");
+        Database aff = new Database();
+        run(aff, "CREATE TABLE t (a TEXT, b INTEGER)");
+        run(aff, "INSERT INTO t VALUES ('10', 10), ('9', 9), ('x', 3)");
+        eq("Affinität: TEXT-Spalte vergleicht als Text", result(aff, "SELECT a FROM t WHERE a > 5 ORDER BY a"), "[9][x]");
+        eq("Affinität: INTEGER-Spalte vergleicht als Zahl", result(aff, "SELECT b FROM t WHERE b > '5' ORDER BY b"), "[9][10]");
+        eq("Affinität: BETWEEN/IN", result(aff, "SELECT b FROM t WHERE b BETWEEN '4' AND '9' AND b IN ('9')"), "[9]");
+
+        // Unterabfrage in FROM, UNION/INTERSECT/EXCEPT, GROUP_CONCAT, CAST, USING, NATURAL JOIN
+        eq("Unterabfrage in FROM", result(school, "SELECT t.name FROM (SELECT name, klasse FROM schueler WHERE klasse = '10a') AS t ORDER BY t.name"),
+                "[Anna Becker][Ben Schulz][Emma Voigt]");
+        eq("Unterabfrage in FROM: Stufe", stage(last(school, "SELECT * FROM (SELECT id FROM kurse) k"), "FROM").rows().size(), 4);
+        eq("UNION", result(school, "SELECT klasse FROM schueler UNION SELECT name FROM kurse WHERE id = 1 ORDER BY 1"), "[10a][10b][Informatik]");
+        eq("UNION ALL", rows(school, "SELECT klasse FROM schueler UNION ALL SELECT klasse FROM schueler"), 12);
+        eq("INTERSECT", result(school, "SELECT klasse FROM schueler INTERSECT SELECT '10a'"), "[10a]");
+        eq("EXCEPT", result(school, "SELECT klasse FROM schueler EXCEPT SELECT '10a'"), "[10b]");
+        eq("UNION Stufen", last(school, "SELECT id FROM kurse UNION SELECT id FROM schueler ORDER BY 1 LIMIT 3").pipeline().stages().stream()
+                .map(Stage::name).collect(Collectors.joining(">")), "T1 FROM>T1 SELECT>T2 FROM>T2 SELECT>UNION>ORDER BY>LIMIT");
+        error(school, "SELECT id, name FROM kurse UNION SELECT id FROM kurse", "gleich viele Spalten");
+        eq("GROUP_CONCAT", result(school, "SELECT klasse, GROUP_CONCAT(name, '/') FROM schueler GROUP BY klasse ORDER BY klasse"),
+                "[10a, Anna Becker/Ben Schulz/Emma Voigt][10b, Clara Wolf/David Roth/Felix Arnold]");
+        eq("CAST", result(school, "SELECT CAST('12abc' AS INTEGER), CAST(3.7 AS INTEGER), CAST(5 AS TEXT), CAST('2.5' AS REAL)"), "[12, 3, 5, 2.5]");
+        eq("JOIN USING", result(school, "SELECT * FROM schueler JOIN noten USING (id) ORDER BY id LIMIT 1"), "[1, Anna Becker, 10a, 2009, 1, 1, 1]");
+        eq("NATURAL JOIN", result(school, "SELECT * FROM kurse NATURAL JOIN noten ORDER BY id LIMIT 1"), "[1, Informatik, Frau Kern, R101, 1, 1, 1]");
+        error(school, "SELECT * FROM schueler JOIN noten USING (gibtsnicht)", "muss in beiden Tabellen vorkommen");
+        error(school, "SELECT * FROM schueler FULL JOIN noten ON 1 = 1", "wird in CodeAtlas noch nicht unterstützt");
+        error(school, "SELECT id FROM kurse WHERE id IN (SELECT id FROM kurse UNION SELECT id FROM kurse)", "innerhalb einer Unterabfrage");
+
+        // Tiefe Verschachtelung darf nichts zum Absturz bringen
+        String deep = "SELECT " + "(".repeat(5000) + "1" + ")".repeat(5000);
+        error(school, deep, "zu tief verschachtelt");
+        error(school, "SELECT " + "- ".repeat(5000) + "1", "zu tief verschachtelt");
+        error(school, "SELECT " + "NOT ".repeat(5000) + "1", "zu tief verschachtelt");
+        error(school, "SELECT 1 WHERE EXISTS (".repeat(400) + "SELECT 1" + ")".repeat(400), "zu tief verschachtelt");
+        eq("Mäßige Verschachtelung geht", result(school, "SELECT " + "(".repeat(100) + "1" + ")".repeat(100)), "[1]");
+
         // Fehler dürfen die Datenbank nicht verändern
         eq("Rollback bei Fehler", result(school, "SELECT COUNT(*) FROM kurse"), "[4]");
         List<Outcome> partial = school.execute("SELECT 1; SELECT * FROM nix; SELECT 2");

@@ -340,7 +340,7 @@ final class AutomatonPanel extends JPanel {
         load(minimal);
         rebuildSimulation();
         log.setText("Minimierung (Zustände, die sich durch kein Wort unterscheiden lassen, werden zusammengelegt):\n"
-                + before + " Zustände → " + minimal.states().size() + " Zustände.\nNeue Namen m0, m1, … bezeichnen Äquivalenzklassen.");
+                + before + " Zustände → " + minimal.states().size() + " Zustände.\nNeue Namen m0, m1, … bezeichnen Äquivalenzklassen.\nHinweis: Ein NEA wird zuvor in einen DEA umgewandelt; fehlende Übergänge führen dabei in einen Fehlerzustand (Falle), der mitgezählt werden kann.");
         tip.setText("Minimiert: " + before + " → " + minimal.states().size() + " Zustände. Teste dieselben Wörter noch einmal: gleiches Ergebnis.");
     }
 

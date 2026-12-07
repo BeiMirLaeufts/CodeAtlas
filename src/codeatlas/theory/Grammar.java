@@ -60,6 +60,8 @@ public final class Grammar {
     private final List<Rule> rules = new ArrayList<>();
     private final String start;
 
+    private Grammar cnfCache;
+
     public Grammar(String start, List<Rule> rules) {
         this.start = start;
         this.rules.addAll(rules);
@@ -354,7 +356,8 @@ public final class Grammar {
 
     /** CYK-Tabelle: table.get(länge-1).get(anfang) enthält die Nichtterminale, die das Teilwort erzeugen. */
     public CykResult cyk(String word) {
-        Grammar cnf = toCnf();
+        if (cnfCache == null) cnfCache = toCnf();
+        Grammar cnf = cnfCache;
         var letters = new ArrayList<String>();
         for (char c : word.toCharArray()) letters.add(String.valueOf(c));
         if (word.isEmpty()) {
@@ -394,7 +397,11 @@ public final class Grammar {
         return cyk(word).accepted();
     }
 
-    /** Kürzestes Wort bis maxLen mit mindestens zwei verschiedenen Ableitungsbäumen, sonst null. */
+    /**
+     * Kürzestes Wort bis maxLen mit mindestens zwei verschiedenen Ableitungsbäumen, sonst null. Grenze: Zyklische
+     * Ableitungen (z. B. S -> SS | ε, bei der ε unendlich viele Bäume hat) zählt der Test nicht mit, weil Bäume mit
+     * gleichem Zwischenschritt zusammenfallen; solche Grammatiken fallen meist an anderen Wörtern auf.
+     */
     public String findAmbiguousWord(int maxLen) {
         var alphabet = new ArrayList<>(terminals());
         var level = new ArrayList<String>();

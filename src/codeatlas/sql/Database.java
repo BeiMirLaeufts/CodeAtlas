@@ -101,6 +101,9 @@ public final class Database {
         } catch (SqlException e) {
             outcomes.add(new Outcome(script.strip(), e.getMessage(), null, true));
             return outcomes;
+        } catch (RuntimeException | StackOverflowError e) {
+            outcomes.add(new Outcome(script.strip(), "Die Anweisung konnte nicht gelesen werden (" + describe(e) + ").", null, true));
+            return outcomes;
         }
         List<String> texts = Parser.splitScript(script);
         var executor = new Executor(this);
@@ -112,11 +115,19 @@ public final class Database {
                 outcomes.add(new Outcome(sql, e.getMessage(), null, true));
                 break;
             } catch (StackOverflowError e) {
-                outcomes.add(new Outcome(sql, "Die Anweisung ist zu stark verschachtelt.", null, true));
+                outcomes.add(new Outcome(sql, "Ausdruck zu tief verschachtelt: Die Anweisung ist zu stark verschachtelt.", null, true));
+                break;
+            } catch (RuntimeException e) {
+                outcomes.add(new Outcome(sql, "Die Anweisung konnte nicht ausgeführt werden (" + describe(e) + ").", null, true));
                 break;
             }
         }
         return outcomes;
+    }
+
+    private static String describe(Throwable e) {
+        return e instanceof StackOverflowError ? "Ausdruck zu tief verschachtelt"
+                : "interner Fehler: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " – " + e.getMessage());
     }
 
     /** Gibt die ganze Datenbank als SQL-Skript aus (CREATE TABLE und INSERT). */

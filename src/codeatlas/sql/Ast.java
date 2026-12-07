@@ -6,7 +6,7 @@ import java.util.List;
 final class Ast {
     private Ast() {}
 
-    sealed interface Expr permits Lit, Col, Unary, Bin, Func, IsNull, Between, InList, InSub, Like, Exists, Sub, CaseWhen {}
+    sealed interface Expr permits Lit, Col, Unary, Bin, Func, IsNull, Between, InList, InSub, Like, Exists, Sub, CaseWhen, Cast {}
 
     record Lit(Object value) implements Expr {}
     record Col(String table, String name) implements Expr {}
@@ -20,19 +20,22 @@ final class Ast {
     record Like(Expr expr, Expr pattern, boolean negated) implements Expr {}
     record Exists(Select query, boolean negated) implements Expr {}
     record Sub(Select query) implements Expr {}
+    record Cast(Expr expr, String type) implements Expr {}
     record CaseWhen(List<Expr> conditions, List<Expr> results, Expr otherwise) implements Expr {}
 
-    record Item(Expr expr, String alias, boolean star, String starTable) {}
-    record TableRef(String name, String alias) {
-        String label() { return alias != null ? alias : name; }
+    record Item(Expr expr, String alias, boolean star, String starTable, String text) {}
+    record TableRef(String name, String alias, Select sub) {
+        String label() { return alias != null ? alias : name != null ? name : "Unterabfrage"; }
     }
-    record Join(String type, TableRef table, Expr on) {}
+    record Join(String type, TableRef table, Expr on, List<String> using, boolean natural) {}
     record Order(Expr expr, boolean desc) {}
 
-    sealed interface Stmt permits Select, CreateTable, DropTable, Insert, Update, Delete {}
+    sealed interface Stmt permits Select, Compound, CreateTable, DropTable, Insert, Update, Delete {}
 
     record Select(boolean distinct, List<Item> items, TableRef from, List<Join> joins, Expr where,
                   List<Expr> groupBy, Expr having, List<Order> orderBy, Expr limit, Expr offset) implements Stmt {}
+    /** UNION / INTERSECT / EXCEPT: ops.get(i) verbindet das bisherige Ergebnis mit parts.get(i + 1). */
+    record Compound(List<Select> parts, List<String> ops, List<Order> orderBy, Expr limit, Expr offset) implements Stmt {}
     record ColumnDef(String name, String type, boolean primaryKey, boolean notNull, boolean unique, Expr defaultValue) {}
     record CreateTable(String name, List<ColumnDef> columns, boolean ifNotExists) implements Stmt {}
     record DropTable(String name, boolean ifExists) implements Stmt {}

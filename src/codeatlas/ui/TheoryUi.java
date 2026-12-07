@@ -42,7 +42,7 @@ final class TheoryUi {
     }
 
     static JPanel flow(Component... parts) {
-        var row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        var row = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 6, 4));
         row.setOpaque(false);
         for (Component c : parts) row.add(c);
         return row;
@@ -100,7 +100,42 @@ final class TheoryUi {
     /** Rechte Seitenleiste mit fester Wunschbreite. */
     static JSplitPane withSidebar(Component main, JComponent sidebar) {
         sidebar.setPreferredSize(new Dimension(400, 100));
-        return split(JSplitPane.HORIZONTAL_SPLIT, main, sidebar, 1.0);
+        // Bei Platzmangel (kleines Fenster, große Schrift) wechselt die Teilung von nebeneinander zu untereinander;
+        // sonst behalten beide Seiten ihre Mindestbreite.
+        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, main, sidebar) {
+            private boolean placed;
+
+            @Override
+            public void doLayout() {
+                int minMain = Theme.scaled(300);
+                int minSide = Theme.scaled(260);
+                int w = getWidth();
+                if (w > 0) {
+                    boolean narrow = w < minMain + minSide + getDividerSize();
+                    boolean horizontal = getOrientation() == HORIZONTAL_SPLIT;
+                    if (narrow && horizontal) {
+                        setOrientation(VERTICAL_SPLIT);
+                        setDividerLocation(0.55);
+                    } else if (!narrow && !horizontal) {
+                        setOrientation(HORIZONTAL_SPLIT);
+                        setDividerLocation(Math.max(minMain, w - Theme.scaled(400)));
+                    } else if (!narrow && !placed) {
+                        placed = true;
+                        setDividerLocation(Math.max(minMain, w - Theme.scaled(400)));
+                    } else if (!narrow) {
+                        int loc = getDividerLocation();
+                        int clamped = Math.max(minMain, Math.min(loc, w - minSide - getDividerSize()));
+                        if (clamped != loc) setDividerLocation(clamped);
+                    }
+                }
+                super.doLayout();
+            }
+        };
+        split.setResizeWeight(1.0);
+        split.setBackground(Theme.BG);
+        split.setBorder(null);
+        split.setDividerSize(8);
+        return split;
     }
 
     static JPanel titled(String title, Component content) {
