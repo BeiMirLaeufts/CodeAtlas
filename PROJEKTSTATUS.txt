@@ -350,3 +350,26 @@ OFFEN
              Sammlungen, Beispiele Dijkstra, topologische Sortierung,
              Zusammenhangskomponenten, Kruskal und Prim. Neue Abnahmetests
              checks/GraphCheck.java und checks/GraphUiCheck.java.
+07.12.2026 – Aufzeichnung (trace): args in main ist leer (Testgraph über
+             -Dcodeatlas.graph); List.of/Set.of/Map.of, copyOf, subList,
+             unmodifiable*, emptyList/singletonList erscheinen mit Inhalt;
+             Schrittlimit 3000 (RunRequest.withLimits(maxSteps, sekunden),
+             Zeitlimit 20 s), Meldung „länger als N Schritte – eventuell
+             Endlosschleife, eventuell nur lang“; Watchdog-Agent beendet die
+             Ziel-JVM, wenn die App verschwindet (auch kill -9), plus
+             Shutdown-Hook; leerer Quelltext → Problem „Quelltext ist leer“;
+             Hängen in einer Zeile (3 s ohne Schritt), Rekursion ab 200
+             Ebenen und „main beendet, Thread läuft“ mit eigener Meldung;
+             „1 Schritt“; Konstruktoren heißen „Konstruktor Klasse“;
+             JDK-Stapelzeilen fehlen in der Fehlerausgabe; F10/F8/Shift+F10
+             halten je Zeilenausführung nur einmal.
+             API für die UI: Trace.Result.outputUpTo(stepIndex) liefert die
+             Ausgabe bis zu diesem Schritt (letzter Schritt = alles);
+             Trace.Step.outputLength(); Trace.Step.visibleVariables() (lokal +
+             this.feld + statische Felder). Die UI muss noch angebunden
+             werden; Workbench hängt an method() noch „()“ an
+             (-> „Konstruktor Konto()“).
+             Hinweis Module: Schülercode kann nur JDK-Module des gebündelten
+             Runtime nutzen (Liste in packaging/build-installer.java, jlink
+             --add-modules); fehlt dort ein Modul (z. B. java.sql,
+             java.net.http), schlägt der Import beim Kompilieren fehl.

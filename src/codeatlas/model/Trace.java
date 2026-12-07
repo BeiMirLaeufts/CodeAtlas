@@ -74,7 +74,8 @@ public final class Trace {
 
     /** file is the project-relative path of the source file the line belongs to ("" when unknown). */
     public record Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph,
-                       List<HeapObject> heap, List<Frame> frames, List<Variable> statics, String file) {
+                       List<HeapObject> heap, List<Frame> frames, List<Variable> statics, String file,
+                       int outputLength) {
         public Step {
             callStack = List.copyOf(callStack);
             variables = List.copyOf(variables);
@@ -86,20 +87,38 @@ public final class Trace {
 
         public Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph,
                     List<HeapObject> heap, List<Frame> frames, List<Variable> statics) {
-            this(line, method, callStack, variables, graph, heap, frames, statics, "");
+            this(line, method, callStack, variables, graph, heap, frames, statics, "", -1);
+        }
+
+        public Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph,
+                    List<HeapObject> heap, List<Frame> frames, List<Variable> statics, String file) {
+            this(line, method, callStack, variables, graph, heap, frames, statics, file, -1);
         }
 
         public Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph,
                     String file) {
-            this(line, method, callStack, variables, graph, List.of(), List.of(), List.of(), file);
+            this(line, method, callStack, variables, graph, List.of(), List.of(), List.of(), file, -1);
         }
 
         public Step(int line, String method, List<String> callStack, List<Variable> variables, GraphState graph) {
-            this(line, method, callStack, variables, graph, List.of(), List.of(), List.of(), "");
+            this(line, method, callStack, variables, graph, List.of(), List.of(), List.of(), "", -1);
         }
 
         public Step withFile(String path) {
-            return new Step(line, method, callStack, variables, graph, heap, frames, statics, path);
+            return new Step(line, method, callStack, variables, graph, heap, frames, statics, path, outputLength);
+        }
+
+        /** Anzahl Zeichen der Programmausgabe, die bis zu diesem Schritt entstanden sind (-1 = unbekannt). */
+        public Step withOutputLength(int length) {
+            return new Step(line, method, callStack, variables, graph, heap, frames, statics, file, length);
+        }
+
+        /**
+         * Lokale Variablen des obersten Aufrufs, die Felder von this (als this.feld) und statische Felder,
+         * Objektverweise bereits zu Feldern aufgelöst.
+         */
+        public List<Variable> visibleVariables() {
+            return RoleGraph.visibleVariables(this);
         }
 
         public HeapObject object(long id) {
@@ -119,6 +138,18 @@ public final class Trace {
 
         public Result(List<Step> steps, String output, String message) {
             this(steps, output, message, List.of());
+        }
+
+        /**
+         * Die Ausgabe, wie sie nach dem Schritt mit dem Index stepIndex (ab 0) vorlag. Beim letzten Schritt
+         * und wenn die Länge unbekannt ist, kommt die gesamte Ausgabe (inklusive Fehlertext) zurück.
+         */
+        public String outputUpTo(int stepIndex) {
+            if (steps.isEmpty() || stepIndex >= steps.size() - 1) {
+                return output;
+            }
+            int length = steps.get(Math.max(0, stepIndex)).outputLength();
+            return length < 0 || length >= output.length() ? output : output.substring(0, length);
         }
     }
 }

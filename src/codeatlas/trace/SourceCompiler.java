@@ -83,6 +83,16 @@ final class SourceCompiler {
         var matcher = PACKAGE.matcher(stripComments(sources.get(mainFile)));
         String prefix = matcher.find() ? matcher.group(1) + "." : "";
         String entry = prefix + mainFile.substring(mainFile.lastIndexOf('/') + 1, mainFile.length() - 5);
+        if (!Files.exists(output.resolve(entry.replace('.', '/') + ".class"))) {
+            String simple = entry.substring(entry.lastIndexOf('.') + 1);
+            String text = stripComments(sources.get(mainFile)).isBlank()
+                    ? "Der Quelltext ist leer bzw. enthält keine Klasse."
+                    : "In " + mainFile + " fehlt die Klasse " + simple + ".";
+            String hint = "Schreibe eine Klasse mit dem Namen der Datei, zum Beispiel public class " + simple
+                    + " { public static void main(String[] args) { … } }.";
+            return new Compilation("", "", text + " " + hint,
+                    List.of(new Problem(Problem.Kind.COMPILE, mainFile, 0, text, hint)));
+        }
         return new Compilation(entry, output + java.io.File.pathSeparator + lessonApi, "");
     }
 
