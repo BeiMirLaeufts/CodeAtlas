@@ -1,0 +1,406 @@
+package codeatlas.model;
+
+import codeatlas.model.GraphRoles.Direction;
+import codeatlas.model.GraphRoles.EdgeFormat;
+import codeatlas.model.GraphRoles.Role;
+import codeatlas.model.RichValue.Entry;
+import codeatlas.model.RichValue.Obj;
+import codeatlas.model.Trace.Step;
+import codeatlas.model.Trace.Variable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Baut aus dem Zustand eines Schritts und den Rollenzuordnungen das, was die Graphansicht zeichnet.
+ * Ohne Zuordnung von Knoten oder Kanten bleibt der Testgraph die Grundlage; Besucht, Aktuell,
+ * Warteschlange und Wert am Knoten werden dann nach Variablennamen erkannt.
+ */
+public final class RoleGraph {
+    private static final int MAX_NODES = 60;
+    private static final int INFINITY = 1_000_000_000;
+    private static final Pattern EDGE_TEXT = Pattern.compile("^\\s*(.+?)\\s*(?:->|→|-)\\s*(.+?)(?::\\s*(-?\\d+))?\\s*$");
+    private static final List<String> FROM = List.of("from", "von", "start", "source", "src", "u", "a",
+            "quelle", "anfang", "knoten1", "k1", "ausgang");
+    private static final List<String> TO = List.of("to", "nach", "end", "target", "dst", "dest", "v", "b",
+            "ziel", "ende", "knoten2", "k2", "nachbar", "neighbor");
+    private static final List<String> WEIGHT = List.of("weight", "gewicht", "cost", "kosten", "w", "laenge",
+            "länge", "distance", "distanz", "length");
+    private static final List<String> LIST_FIELDS = List.of("neighbors", "nachbarn", "adj", "adjazent",
+            "kanten", "edges", "successors", "children", "kinder", "next", "nachfolger");
+
+    /** Fertige Darstellungsdaten für einen Schritt. */
+    public record View(List<String> nodes, List<GraphSpec.Edge> edges, boolean directed, boolean weighted,
+                       boolean derived, Set<String> visited, List<String> frontier, String current,
+                       GraphSpec.Edge currentEdge, Map<String, String> values, Set<String> markedEdges,
+                       List<String> notes) {
+        public boolean hasEdge(String from, String to) {
+            return edges.stream().anyMatch(edge -> edge.from().equals(from) && edge.to().equals(to));
+        }
+    }
+
+    private RoleGraph() {}
+
+    public static View resolve(GraphSpec test, GraphRoles roles, Step step) {
+        var notes = new ArrayList<String>();
+        List<String> nodes;
+        List<GraphSpec.Edge> edges;
+        boolean directed;
+        boolean derived = false;
+        List<Variable> variables = step == null ? List.of() : step.variables();
+        if (roles.derivesStructure() && step != null) {
+            derived = true;
+            Variable nodeVariable = find(variables, roles, Role.NODES);
+            Variable edgeVariable = find(variables, roles, Role.EDGES);
+            nodes = new ArrayList<>(nodeLabels(nodeVariable));
+            edges = edgeVariable == null ? new ArrayList<>() : edges(edgeVariable, roles.format(), nodes, notes);
+            for (GraphSpec.Edge edge : edges) {
+                addNode(nodes, edge.from());
+                addNode(nodes, edge.to());
+            }
+            if (nodes.size() > MAX_NODES) {
+                nodes = new ArrayList<>(nodes.subList(0, MAX_NODES));
+                notes.add("Nur die ersten " + MAX_NODES + " Knoten werden gezeichnet.");
+            }
+            directed = switch (roles.direction()) {
+                case DIRECTED -> true;
+                case UNDIRECTED -> false;
+                case AUTO -> roles.format() != EdgeFormat.EDGE_LIST && !symmetric(edges);
+            };
+            edges = directed ? edges : mergeUndirected(edges);
+            if (nodeVariable == null && edgeVariable == null) {
+                notes.add("Die zugeordneten Variablen sind in diesem Schritt nicht sichtbar.");
+            }
+        } else {
+            nodes = new ArrayList<>(test.nodes());
+            edges = new ArrayList<>(test.edges());
+            directed = test.directed();
+        }
+        final List<String> nodeList = nodes;
+
+        String current = null;
+        GraphSpec.Edge currentEdge = null;
+        Variable currentVariable = find(variables, roles, Role.CURRENT);
+        if (currentVariable != null) {
+            Object value = RichValue.parse(currentVariable.collection() && !currentVariable.items().isEmpty()
+                    ? currentVariable.items().getFirst() : currentVariable.value());
+            if (value instanceof Obj obj && RichValue.firstField(obj, FROM) != null
+                    && RichValue.firstField(obj, TO) != null) {
+                currentEdge = edge(obj, nodeList);
+            } else if (!(value instanceof List<?>)) {
+                String label = RichValue.label(value);
+                if (!label.isEmpty() && !label.equals("null")) current = resolveNode(label, nodeList);
+            }
+        }
+
+        var visited = new LinkedHashSet<String>();
+        Variable visitedVariable = find(variables, roles, Role.VISITED);
+        if (visitedVariable != null) {
+            visited.addAll(visitedNodes(visitedVariable, nodeList));
+        }
+
+        var frontier = new ArrayList<String>();
+        Variable frontierVariable = find(variables, roles, Role.FRONTIER);
+        if (frontierVariable != null && frontierVariable.collection()) {
+            for (String item : frontierVariable.items()) {
+                if (item.equals("…")) continue;
+                String label = RichValue.label(RichValue.parse(item));
+                if (!label.isEmpty()) frontier.add(resolveNode(label, nodeList));
+            }
+        }
+
+        var values = new LinkedHashMap<String, String>();
+        Variable valueVariable = find(variables, roles, Role.DISTANCE);
+        if (valueVariable != null && valueVariable.collection()) {
+            List<String> items = valueVariable.items();
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i).equals("…")) continue;
+                Object parsed = RichValue.parse(items.get(i));
+                if (parsed instanceof Entry entry) {
+                    values.put(resolveNode(RichValue.label(entry.key()), nodeList), valueText(entry.value()));
+                } else if (i < nodeList.size()) {
+                    values.put(nodeList.get(i), valueText(parsed));
+                }
+            }
+        }
+
+        var marked = new LinkedHashSet<String>();
+        Variable markedVariable = find(variables, roles, Role.MARKED_EDGES);
+        if (markedVariable != null && markedVariable.collection()) {
+            for (GraphSpec.Edge edge : edgesFrom(markedVariable.items(), EdgeFormat.EDGE_LIST, nodeList)) {
+                marked.add(edge.from() + ":" + edge.to());
+                if (!directed) marked.add(edge.to() + ":" + edge.from());
+            }
+        }
+        boolean weighted = edges.stream().anyMatch(edge -> edge.weight() != 1);
+        return new View(List.copyOf(nodes), List.copyOf(edges), directed, weighted, derived, visited, frontier,
+                current, currentEdge, values, marked, notes);
+    }
+
+    // ---- Variablen finden ---------------------------------------------------------------
+
+    /** Zugeordnete Variable, oder bei "automatisch" die erste mit passendem Namen. */
+    public static Variable find(List<Variable> variables, GraphRoles roles, Role role) {
+        String bound = roles.binding(role);
+        if (GraphRoles.NONE.equals(bound)) return null;
+        if (bound != null) return named(variables, bound);
+        if (role == Role.NODES || role == Role.EDGES) return null;
+        for (String name : role.autoNames()) {
+            Variable variable = named(variables, name);
+            if (variable != null) return variable;
+        }
+        return null;
+    }
+
+    private static Variable named(List<Variable> variables, String name) {
+        for (Variable variable : variables) {
+            if (variable.name().equalsIgnoreCase(name)) return variable;
+        }
+        String suffix = "." + name.toLowerCase(Locale.ROOT);
+        for (Variable variable : variables) {
+            if (variable.name().toLowerCase(Locale.ROOT).endsWith(suffix)) return variable;
+        }
+        return null;
+    }
+
+    // ---- Knoten -------------------------------------------------------------------------
+
+    private static List<String> nodeLabels(Variable variable) {
+        var result = new ArrayList<String>();
+        if (variable == null) return result;
+        if (variable.collection()) {
+            for (String item : variable.items()) {
+                if (item.equals("…")) continue;
+                Object parsed = RichValue.parse(item);
+                String label = RichValue.label(parsed instanceof Entry entry ? entry.key() : parsed);
+                if (!label.isEmpty()) addNode(result, label);
+            }
+        } else {
+            Integer count = RichValue.integer(variable.value());
+            if (count != null) {
+                for (int i = 0; i < Math.min(count, MAX_NODES); i++) result.add(Integer.toString(i));
+            } else {
+                String label = RichValue.label(RichValue.parse(variable.value()));
+                if (!label.isEmpty() && !label.equals("null")) result.add(label);
+            }
+        }
+        return result;
+    }
+
+    private static void addNode(List<String> nodes, String name) {
+        if (!name.isEmpty() && !nodes.contains(name)) nodes.add(name);
+    }
+
+    /** Ein Name, der ein Knoten ist, bleibt; eine Zahl außerhalb der Knotennamen zählt als Index. */
+    private static String resolveNode(String label, List<String> nodes) {
+        if (nodes.contains(label)) return label;
+        Integer index = RichValue.integer(label);
+        if (index != null && index >= 0 && index < nodes.size()) return nodes.get(index);
+        return label;
+    }
+
+    // ---- Kanten -------------------------------------------------------------------------
+
+    private static List<GraphSpec.Edge> edges(Variable variable, EdgeFormat format, List<String> nodes,
+                                              List<String> notes) {
+        if (!variable.collection()) {
+            notes.add("„" + variable.name() + "“ ist keine Sammlung oder kein Array.");
+            return new ArrayList<>();
+        }
+        if (variable.items().contains("…")) notes.add("Nur die ersten Einträge von „" + variable.name() + "“ sind sichtbar.");
+        return edgesFrom(variable.items(), format, nodes);
+    }
+
+    static List<GraphSpec.Edge> edgesFrom(List<String> items, EdgeFormat format, List<String> nodes) {
+        var result = new ArrayList<GraphSpec.Edge>();
+        int row = 0;
+        for (String text : items) {
+            if (text.equals("…")) continue;
+            Object item = RichValue.parse(text);
+            switch (format) {
+                case EDGE_LIST -> listEdge(item, nodes, result);
+                case ADJACENCY_LIST -> adjacencyRow(item, row, nodes, result);
+                case MATRIX -> matrixRow(item, row, nodes, result);
+            }
+            row++;
+        }
+        return result;
+    }
+
+    private static void listEdge(Object item, List<String> nodes, List<GraphSpec.Edge> into) {
+        if (item instanceof String text) {
+            var match = EDGE_TEXT.matcher(text);
+            if (match.matches()) {
+                into.add(edgeOf(match.group(1), match.group(2), match.group(3) == null ? 1
+                        : Integer.parseInt(match.group(3))));
+            }
+        } else if (item instanceof List<?> list && list.size() >= 2 && list.size() <= 3) {
+            Integer weight = list.size() == 3 ? RichValue.integer(list.get(2)) : Integer.valueOf(1);
+            into.add(edgeOf(resolveNode(RichValue.label(list.get(0)), nodes),
+                    resolveNode(RichValue.label(list.get(1)), nodes), weight == null ? 1 : weight));
+        } else if (item instanceof Obj obj) {
+            GraphSpec.Edge edge = edge(obj, nodes);
+            if (edge != null) into.add(edge);
+        } else if (item instanceof Entry) {
+            adjacencyRow(item, 0, nodes, into);
+        }
+    }
+
+    /** Kante aus einem Objekt mit von/nach/gewicht-Feldern; ohne passende Namen zählen die ersten Felder. */
+    private static GraphSpec.Edge edge(Obj obj, List<String> nodes) {
+        Object from = RichValue.firstField(obj, FROM);
+        Object to = RichValue.firstField(obj, TO);
+        Object weight = RichValue.firstField(obj, WEIGHT);
+        if (from == null || to == null) {
+            var values = new ArrayList<>(obj.fields().values());
+            if (values.size() < 2) return null;
+            from = values.get(0);
+            to = values.get(1);
+            if (weight == null && values.size() > 2) weight = values.get(2);
+        }
+        Integer w = RichValue.integer(weight);
+        return edgeOf(resolveNode(RichValue.label(from), nodes), resolveNode(RichValue.label(to), nodes),
+                w == null ? 1 : w);
+    }
+
+    private static GraphSpec.Edge edgeOf(String from, String to, int weight) {
+        return new GraphSpec.Edge(from.strip(), to.strip(), weight);
+    }
+
+    private static void adjacencyRow(Object item, int row, List<String> nodes, List<GraphSpec.Edge> into) {
+        String from;
+        Object targets;
+        boolean indexBased = false;
+        if (item instanceof Entry entry) {
+            from = resolveNode(RichValue.label(entry.key()), nodes);
+            targets = entry.value();
+        } else if (item instanceof List<?>) {
+            from = row < nodes.size() ? nodes.get(row) : Integer.toString(row);
+            targets = item;
+            indexBased = true;
+        } else if (item instanceof Obj obj) {
+            from = RichValue.label(obj);
+            targets = null;
+            for (String name : LIST_FIELDS) {
+                if (RichValue.field(obj, name) instanceof List<?> list) {
+                    targets = list;
+                    break;
+                }
+            }
+            if (targets == null) {
+                for (Object field : obj.fields().values()) {
+                    if (field instanceof List<?>) {
+                        targets = field;
+                        break;
+                    }
+                }
+            }
+            if (targets == null) return;
+        } else {
+            return;
+        }
+        List<?> list = targets instanceof List<?> l ? l : List.of(targets);
+        for (Object target : list) {
+            if (target instanceof Entry entry) {
+                Integer weight = RichValue.integer(entry.value());
+                into.add(edgeOf(from, resolveIf(RichValue.label(entry.key()), nodes, indexBased),
+                        weight == null ? 1 : weight));
+            } else if (target instanceof Obj obj && RichValue.firstField(obj, TO) != null) {
+                Integer weight = RichValue.integer(RichValue.firstField(obj, WEIGHT));
+                into.add(edgeOf(from, resolveIf(RichValue.label(RichValue.firstField(obj, TO)), nodes, indexBased),
+                        weight == null ? 1 : weight));
+            } else {
+                String label = RichValue.label(target);
+                if (!label.isEmpty() && !label.equals("…") && !label.equals("null")) {
+                    into.add(edgeOf(from, resolveIf(label, nodes, indexBased), 1));
+                }
+            }
+        }
+    }
+
+    private static String resolveIf(String label, List<String> nodes, boolean indexBased) {
+        return indexBased ? resolveNode(label, nodes) : label;
+    }
+
+    private static void matrixRow(Object item, int row, List<String> nodes, List<GraphSpec.Edge> into) {
+        if (!(item instanceof List<?> cells)) return;
+        String from = row < nodes.size() ? nodes.get(row) : Integer.toString(row);
+        for (int column = 0; column < cells.size(); column++) {
+            String cell = RichValue.label(cells.get(column)).strip();
+            if (cell.isEmpty() || cell.equals("…") || cell.equals("false") || cell.equals("null")) continue;
+            int weight;
+            if (cell.equals("true")) {
+                weight = 1;
+            } else {
+                Integer number = RichValue.integer(cell);
+                if (number == null || number == 0 || Math.abs(number) >= INFINITY) continue;
+                weight = number;
+            }
+            String to = column < nodes.size() ? nodes.get(column) : Integer.toString(column);
+            if (!from.equals(to)) into.add(edgeOf(from, to, weight));
+        }
+    }
+
+    private static boolean symmetric(List<GraphSpec.Edge> edges) {
+        var keys = new LinkedHashSet<String>();
+        for (GraphSpec.Edge edge : edges) keys.add(edge.from() + ":" + edge.to());
+        for (GraphSpec.Edge edge : edges) {
+            if (!keys.contains(edge.to() + ":" + edge.from())) return false;
+        }
+        return true;
+    }
+
+    private static List<GraphSpec.Edge> mergeUndirected(List<GraphSpec.Edge> edges) {
+        var seen = new LinkedHashSet<String>();
+        var result = new ArrayList<GraphSpec.Edge>();
+        for (GraphSpec.Edge edge : edges) {
+            if (edge.from().equals(edge.to())) continue;
+            String key = edge.from().compareTo(edge.to()) <= 0 ? edge.from() + ":" + edge.to()
+                    : edge.to() + ":" + edge.from();
+            if (seen.add(key)) result.add(edge);
+        }
+        return result;
+    }
+
+    // ---- Besucht, Werte -----------------------------------------------------------------
+
+    private static Set<String> visitedNodes(Variable variable, List<String> nodes) {
+        var result = new LinkedHashSet<String>();
+        if (!variable.collection()) return result;
+        List<String> items = variable.items();
+        boolean flags = !items.isEmpty() && items.stream().allMatch(item -> item.equals("true")
+                || item.equals("false") || item.equals("…"));
+        for (int i = 0; i < items.size(); i++) {
+            String item = items.get(i);
+            if (item.equals("…")) continue;
+            if (flags) {
+                if (item.equals("true") && i < nodes.size()) result.add(nodes.get(i));
+                continue;
+            }
+            Object parsed = RichValue.parse(item);
+            if (parsed instanceof Entry entry) {
+                String flag = RichValue.label(entry.value());
+                if (!flag.equals("false") && !flag.equals("0") && !flag.equals("null")) {
+                    result.add(resolveNode(RichValue.label(entry.key()), nodes));
+                }
+            } else {
+                String label = RichValue.label(parsed);
+                if (!label.isEmpty()) result.add(resolveNode(label, nodes));
+            }
+        }
+        return result;
+    }
+
+    private static String valueText(Object value) {
+        String text = RichValue.label(value);
+        Integer number = RichValue.integer(text);
+        if (number != null && Math.abs(number) >= INFINITY) return number > 0 ? "∞" : "-∞";
+        return text;
+    }
+}
