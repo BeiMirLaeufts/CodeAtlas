@@ -535,7 +535,7 @@ final class GraphEditor extends JPanel {
                 boolean selected = edge.equals(selectedEdge);
                 double offset = directedGraph && draft().hasEdge(edge.to(), edge.from()) ? 5 : 0;
                 GraphPainter.edge(g, pixel(edge.from()), pixel(edge.to()), radius, offset,
-                        selected ? Theme.GOLD : Theme.EDGE.brighter(), selected ? 3.2f : 2f, directedGraph,
+                        selected ? Theme.GOLD : Theme.edgeLine(), selected ? 3.2f : 2f, directedGraph,
                         edge.weight() == 1 ? null : Integer.toString(edge.weight()));
             }
             if (edgeFrom != null && cursor != null && draft().position(edgeFrom) != null) {

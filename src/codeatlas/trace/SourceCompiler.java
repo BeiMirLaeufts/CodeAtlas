@@ -72,7 +72,11 @@ final class SourceCompiler {
                     int line = (int) Math.max(item.getLineNumber(), 0);
                     String message = item.getMessage(Locale.GERMAN);
                     String first = message.lines().findFirst().orElse(message);
-                    problems.add(new Problem(Problem.Kind.COMPILE, file, line, first,
+                    // Folgezeilen wie "Symbol: Variable nam" und "Ort: Klasse Main" gehören in die Karte.
+                    String detail = message.lines().skip(1).map(String::strip).filter(text -> !text.isEmpty())
+                            .collect(java.util.stream.Collectors.joining(" · "));
+                    problems.add(new Problem(Problem.Kind.COMPILE, file, line,
+                            detail.isEmpty() ? first : first + " (" + detail + ")",
                             ErrorExplainer.compile(item.getCode(), message)));
                     lines.add((multi && !file.isEmpty() ? file + " · " : "")
                             + (line > 0 ? "Zeile " + line + " · " : "") + message);

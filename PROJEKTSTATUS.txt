@@ -350,3 +350,24 @@ OFFEN
              Sammlungen, Beispiele Dijkstra, topologische Sortierung,
              Zusammenhangskomponenten, Kruskal und Prim. Neue Abnahmetests
              checks/GraphCheck.java und checks/GraphUiCheck.java.
+07.12.2026 – UI-Fehlerpaket (Java-Tab): Hell/Dunkel und Skalierung löschen die
+             Aufzeichnung nicht mehr (nur Neuzeichnen) und wirken auf alle Tabs
+             samt Schulmodus-Panel; Kanten in beiden Designs sichtbar;
+             umbrechende Werkzeugleiste/Legende, Mindestfenstergröße wächst mit
+             der Skalierung, Schulmodus-Panel als schmale Spalte; Graph-Tab zeigt
+             bei Programmen ohne Graph einen Hinweis (Standard-Tab: Strukturen);
+             Variablentabelle mit this/this.feld/static; Aufrufe mit
+             Argumenten; Probleme mit deutschen Überschriften, Symbol-Details,
+             Folgefehler-Hinweis, StackOverflowError-Erklärung. Test:
+             checks/UiFixCheck.java (Screenshots: Argument = Zielordner).
+             OFFEN / Folgeaufgaben:
+             - Ausgabe pro Schritt: UI nutzt Trace.Result.outputUpTo(int) per
+               Reflexion, sobald vorhanden; Umschalter „Gesamtausgabe zeigen“.
+             - String-Identität: Aufzeichnung liefert Variable.ref für Strings
+               = 0. Sobald ref gesetzt ist, zeigt die Tabelle „#Nr“.
+               Folgeaufgabe Aufzeichnung: ref für java.lang.String befüllen.
+             - Statische Felder: SnapshotReader.readStatics übernimmt nur
+               Referenz-/Sammlungsfelder, keine int/boolean-Statics.
+             - Theorie-Tab: Komplexitätsklassen-Checkboxen haben feste
+               Pastellfarben (im hellen Design kontrastarm); SQL/Theorie-
+               Layout liegt beim anderen Agenten.

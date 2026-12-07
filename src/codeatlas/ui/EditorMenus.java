@@ -24,18 +24,20 @@ import java.util.function.Consumer;
 /** Menüs "Projekt" und "Ansicht" samt Dialogen für Öffnen, Speichern und Dateiverwaltung. */
 final class EditorMenus {
     private final Component parent;
-    private final Container themeRoot;
+    private final java.util.function.Supplier<Container> themeRoot;
     private final ProjectPane project;
     private final BooleanSupplier confirmReplace;
     /** Wird mit dem Pfad einer geöffneten/gespeicherten Einzeldatei aufgerufen, mit null bei Ordnern. */
     java.util.function.Consumer<Path> pathListener = path -> { };
     private final Consumer<String> after;
+    /** Wird nach Hell/Dunkel- und Größenwechsel aufgerufen: nur neu zeichnen, die Aufzeichnung bleibt. */
+    Runnable restyled = () -> { };
 
     /**
      * @param confirmReplace fragt bei ungespeicherten Änderungen nach und liefert true, wenn fortgefahren werden darf
      * @param after wird nach jeder Änderung am Projekt mit einer Statusmeldung aufgerufen
      */
-    EditorMenus(Component parent, Container themeRoot, ProjectPane project,
+    EditorMenus(Component parent, java.util.function.Supplier<Container> themeRoot, ProjectPane project,
                 BooleanSupplier confirmReplace, Consumer<String> after) {
         this.parent = parent;
         this.themeRoot = themeRoot;
@@ -252,16 +254,17 @@ final class EditorMenus {
     }
 
     void setLight(boolean light) {
-        Theme.useLight(light, themeRoot);
+        Container root = themeRoot.get();
+        Theme.useLight(light, root);
         project.refreshTheme();
-        themeRoot.repaint();
-        after.accept(light ? "Helles Design" : "Dunkles Design");
+        root.repaint();
+        restyled.run();
     }
 
     void setScale(double factor) {
-        Theme.scaleUi(factor, themeRoot);
+        Theme.scaleUi(factor, themeRoot.get());
         project.fontSize(project.fontSize());
-        after.accept("Oberfläche auf " + Math.round(factor * 100) + " % skaliert");
+        restyled.run();
     }
 
     /** Tastenkürzel für Schriftgröße und Suche, die überall im Fenster gelten. */

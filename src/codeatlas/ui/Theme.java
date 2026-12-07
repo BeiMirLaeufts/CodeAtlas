@@ -43,7 +43,8 @@ final class Theme {
         for (String key : new String[]{"Panel", "OptionPane", "Viewport", "TabbedPane", "ScrollPane", "Slider"}) {
             UIManager.put(key + ".background", PANEL);
         }
-        for (String key : new String[]{"Label", "OptionPane.message", "TabbedPane", "Button", "CheckBox"}) {
+        for (String key : new String[]{"Label", "OptionPane.message", "TabbedPane", "Button", "CheckBox", "ToggleButton",
+                "RadioButton", "RadioButtonMenuItem", "CheckBoxMenuItem", "MenuItem", "Menu", "List", "Table"}) {
             UIManager.put(key + ".foreground", TEXT);
         }
         UIManager.put("TextField.background", SURFACE);
@@ -70,11 +71,46 @@ final class Theme {
 
     static boolean isLight() { return light; }
 
+    /**
+     * Umbrechender Inhalt (Text, WrapLayout) hängt mit seiner Höhe von der Breite ab. Ändert sich die Breite,
+     * wird der zwischengespeicherte Größenwunsch verworfen und neu angeordnet.
+     */
+    static <T extends JComponent> T relayoutOnWidth(T component) {
+        component.addComponentListener(new java.awt.event.ComponentAdapter() {
+            private int width = -1;
+
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent event) {
+                if (component.getWidth() != width) {
+                    width = component.getWidth();
+                    component.revalidate();
+                }
+            }
+        });
+        return component;
+    }
+
+    /** Linienfarbe für Graphkanten: in beiden Designs gut sichtbar auf PANEL. */
+    static Color edgeLine() {
+        return light ? new Color(0x5A6C80) : new Color(0x8DA2B7);
+    }
+
+    /**
+     * Übernimmt für eine nachträglich eingebaute Komponente (z. B. das Schulmodus-Panel, das im dunklen
+     * Standarddesign gebaut wird) das aktuelle Design und die aktuelle Skalierung.
+     */
+    static void adopt(Container component) {
+        if (light) recolor(component, dark(), palette());
+        if (scale != 1.0) resize(component, scale);
+        component.revalidate();
+        component.repaint();
+    }
+
     static double scale() { return scale; }
 
     static int scaled(int size) { return (int) Math.round(size * scale); }
 
-    private static Color[] palette() {
+    static Color[] palette() {
         return new Color[]{BG, PANEL, SURFACE, EDGE, TEXT, MUTED, DIM, MINT, GOLD, BLUE,
                 GREEN_SURFACE, GOLD_SURFACE, RED, RED_SURFACE};
     }
@@ -85,7 +121,7 @@ final class Theme {
         GREEN_SURFACE = colors[10]; GOLD_SURFACE = colors[11]; RED = colors[12]; RED_SURFACE = colors[13];
     }
 
-    private static Color[] dark() {
+    static Color[] dark() {
         return new Color[]{new Color(0x121923), new Color(0x1A2532), new Color(0x223141), new Color(0x3B4B5B),
                 new Color(0xF2F4F1), new Color(0xAEBDCB), new Color(0x8094A6), new Color(0x98E7C8),
                 new Color(0xFFD27D), new Color(0xB5C9F6), new Color(0x284339), new Color(0x494031),

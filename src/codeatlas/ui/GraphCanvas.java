@@ -103,7 +103,7 @@ final class GraphCanvas extends JComponent {
                     || (!view.directed() && graph.testedEdges().contains(reverse));
             boolean marked = view.markedEdges().contains(forward);
             double offset = view.directed() && view.hasEdge(edge.to(), edge.from()) ? 5 : 0;
-            Color color = current ? Theme.GOLD : marked ? Theme.MINT : tested ? Theme.MINT : Theme.EDGE.brighter();
+            Color color = current ? Theme.GOLD : marked ? Theme.MINT : tested ? Theme.MINT : Theme.edgeLine();
             float stroke = current ? 3f : marked ? 4f : 2f;
             Point2D.Double a = currentReverse ? to : from;
             Point2D.Double b = currentReverse ? from : to;

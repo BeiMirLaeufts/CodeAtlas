@@ -47,7 +47,7 @@ final class GraphPainter {
             g.fill(shape);
         }
         if (label != null && !label.isEmpty()) {
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Theme.scaled(12)));
             FontMetrics metrics = g.getFontMetrics();
             double mx = (a + x) / 2 + dy * 9;
             double my = (b + y) / 2 - dx * 9;
@@ -55,7 +55,7 @@ final class GraphPainter {
             int h = metrics.getHeight() - 2;
             g.setColor(Theme.PANEL);
             g.fillRoundRect((int) (mx - w / 2.0), (int) (my - h / 2.0), w, h, 7, 7);
-            g.setColor(color == Theme.EDGE.brighter() ? Theme.MUTED : color);
+            g.setColor(color.equals(Theme.edgeLine()) ? Theme.MUTED : color);
             g.drawString(label, (float) (mx - metrics.stringWidth(label) / 2.0),
                     (float) (my + (metrics.getAscent() - metrics.getDescent()) / 2.0));
         }
@@ -80,7 +80,7 @@ final class GraphPainter {
 
     /** Kleine Beschriftung unter dem Knoten, z. B. die Distanz. */
     static void caption(Graphics2D g, Point2D point, double radius, String text, Color color) {
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Theme.scaled(12)));
         FontMetrics metrics = g.getFontMetrics();
         g.setColor(color);
         g.drawString(text, (float) (point.getX() - metrics.stringWidth(text) / 2.0),
@@ -89,7 +89,7 @@ final class GraphPainter {
 
     /** Kleines Abzeichen oben rechts am Knoten, z. B. die Position in der Warteschlange. */
     static void badge(Graphics2D g, Point2D point, double radius, String text, Color fill, Color textColor) {
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Theme.scaled(11)));
         FontMetrics metrics = g.getFontMetrics();
         int w = Math.max(16, metrics.stringWidth(text) + 8);
         int x = (int) (point.getX() + radius * 0.55);
