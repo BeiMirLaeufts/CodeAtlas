@@ -1,6 +1,8 @@
 package codeatlas.ui;
 
 import codeatlas.lesson.Examples;
+import codeatlas.model.FileSettings;
+import codeatlas.model.GraphRoles;
 import codeatlas.model.GraphSpec;
 import codeatlas.model.Trace;
 import codeatlas.model.Trace.Step;
@@ -34,6 +36,7 @@ final class Workbench extends JPanel {
     private final JButton open = Theme.button("Öffnen", false);
     private final JButton save = Theme.button("Speichern", false);
     private final JButton editGraph = Theme.button("Testgraph", false);
+    private final JButton roleButton = Theme.button("Graphrollen …", false);
     private final JButton run = Theme.button("Code ausführen", true);
     private final JButton back = Theme.button("Zurück", false);
     private final JButton play = Theme.button("Abspielen", false);
@@ -50,6 +53,8 @@ final class Workbench extends JPanel {
     private final Timer player = new Timer(430, event -> stepForward());
 
     private GraphSpec graph = GraphSpec.sample();
+    private GraphRoles roles = GraphRoles.AUTO;
+    private java.nio.file.Path filePath;
     private Trace.Result result = new Trace.Result(List.of(), "", "");
     private TraceRunner runner;
     private String fileName = "Main.java";
@@ -102,12 +107,18 @@ final class Workbench extends JPanel {
         legend.setLayout(new BoxLayout(legend, BoxLayout.Y_AXIS));
         legend.setBackground(Theme.PANEL);
         legend.setBorder(Theme.padding(8, 13, 12));
-        legend.add(graphRead);
+        var readRow = new JPanel(new BorderLayout(8, 0));
+        readRow.setOpaque(false);
+        readRow.setAlignmentX(LEFT_ALIGNMENT);
+        readRow.add(graphRead, BorderLayout.CENTER);
+        readRow.add(roleButton, BorderLayout.EAST);
+        legend.add(readRow);
         var keys = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
         keys.setOpaque(false);
         keys.setAlignmentX(LEFT_ALIGNMENT);
-        keys.add(Theme.label("● markierter Knoten / gelesene Kante", 12, false, Theme.MINT));
-        keys.add(Theme.label("● aktueller Knoten / letzte Kante", 12, false, Theme.GOLD));
+        keys.add(Theme.label("● besucht / gelesen", 12, false, Theme.MINT));
+        keys.add(Theme.label("● aktuell", 12, false, Theme.GOLD));
+        keys.add(Theme.label("◌ Warteschlange (Nr. = Reihenfolge)", 12, false, Theme.BLUE));
         legend.add(keys);
         graphView.add(legend, BorderLayout.SOUTH);
         views.addTab("Graph", graphView);
@@ -191,6 +202,7 @@ final class Workbench extends JPanel {
         open.addActionListener(event -> openFile());
         save.addActionListener(event -> saveFile());
         editGraph.addActionListener(event -> editGraph());
+        roleButton.addActionListener(event -> editRoles());
         run.addActionListener(event -> {
             if (runner == null) execute();
             else runner.stop();
@@ -232,6 +244,10 @@ final class Workbench extends JPanel {
 
     private void loadExample(Examples example) {
         fileName = "Main.java";
+        filePath = null;
+        roles = GraphRoles.AUTO;
+        graphCanvas.roles(roles);
+        if (example.graph() != null) graph = example.graph();
         editor.source(example.source());
         saved = editor.source();
         file.setText(fileName);
@@ -313,12 +329,14 @@ final class Workbench extends JPanel {
 
         editor.highlight(current == null ? 0 : current.line());
         graphCanvas.show(graph, current);
-        graphInfo.setText(graph.nodes().size() + " Knoten · " + graph.edges().size()
-                + " Kanten · Start " + graph.start() + (graph.directed() ? " · gerichtet" : ""));
+        var shown = graphCanvas.view();
+        graphInfo.setText(shown.nodes().size() + " Knoten · " + shown.edges().size() + " Kanten"
+                + (shown.derived() ? " · aus dem Programm" : " · Start " + graph.start())
+                + (shown.directed() ? " · gerichtet" : "") + (shown.weighted() ? " · gewichtet" : ""));
         String read = current == null || current.graph().readCount() == 0 ? "Noch keine Kante gelesen"
                 : "Zuletzt " + current.graph().from() + " → " + current.graph().to()
                 + "  ·  " + current.graph().readCount() + " Zugriffe";
-        graphRead.setText(read);
+        graphRead.setText(shown.derived() && !shown.notes().isEmpty() ? shown.notes().getFirst() : read);
         structures.show(current);
         table.show(current, previous);
         calls.setText(current == null ? "Methodenaufrufe der geöffneten Java-Datei."
@@ -366,7 +384,9 @@ final class Workbench extends JPanel {
             if (!name.endsWith(".java")) throw new IOException("Bitte eine .java-Datei wählen.");
             String source = Files.readString(path, StandardCharsets.UTF_8);
             fileName = name;
+            filePath = path;
             file.setText(fileName);
+            applyFileSettings(path);
             editor.source(source.startsWith("\uFEFF") ? source.substring(1) : source);
             saved = editor.source();
             invalidateRun("Datei geöffnet");
@@ -387,7 +407,9 @@ final class Workbench extends JPanel {
             Files.writeString(path, editor.source(), StandardCharsets.UTF_8);
             saved = editor.source();
             fileName = path.getFileName().toString();
+            filePath = path;
             file.setText(fileName);
+            persistSettings();
             playbackInfo.setText("Datei gespeichert");
         } catch (IOException exception) {
             JOptionPane.showMessageDialog(this, exception.getMessage(), "Speichern fehlgeschlagen", JOptionPane.ERROR_MESSAGE);
@@ -395,30 +417,37 @@ final class Workbench extends JPanel {
     }
 
     private void editGraph() {
-        var fields = new JPanel(new GridLayout(0, 1, 0, 5));
-        var nodes = new JTextField(String.join(" ", graph.nodes()), 24);
-        var edges = new JTextField(graph.edgeText(), 24);
-        var start = new JTextField(graph.start(), 24);
-        var directed = new JCheckBox("Kanten sind gerichtet (A-B bedeutet A → B)", graph.directed());
-        fields.add(new JLabel("Knoten (z. B. A B C)"));
-        fields.add(nodes);
-        fields.add(new JLabel("Kanten (z. B. A-B A-C)"));
-        fields.add(edges);
-        fields.add(new JLabel("Startknoten"));
-        fields.add(start);
-        fields.add(directed);
-        var error = Theme.label(" ", 12, false, Theme.GOLD);
-        fields.add(error);
-        while (JOptionPane.showConfirmDialog(this, fields, "Testgraph bearbeiten",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            try {
-                graph = GraphSpec.parse(nodes.getText(), edges.getText(), start.getText(), directed.isSelected());
-                views.setSelectedIndex(0);
-                invalidateRun("Testgraph geändert · erneut ausführen");
-                return;
-            } catch (IllegalArgumentException exception) {
-                error.setText(exception.getMessage());
-            }
+        GraphSpec edited = GraphDialogs.editGraph(this, graph);
+        if (edited == null) return;
+        graph = edited;
+        views.setSelectedIndex(0);
+        persistSettings();
+        invalidateRun("Testgraph geändert · erneut ausführen");
+    }
+
+    private void editRoles() {
+        GraphRoles edited = GraphDialogs.editRoles(this, roles, result.steps());
+        if (edited == null) return;
+        roles = edited;
+        graphCanvas.roles(roles);
+        persistSettings();
+        showStep(index);
+    }
+
+    /** Übernimmt Testgraph und Rollen aus der Datei Name.java.atlas neben der geöffneten Datei. */
+    private void applyFileSettings(java.nio.file.Path path) {
+        var settings = FileSettings.load(path);
+        roles = settings.map(FileSettings::roles).orElse(GraphRoles.AUTO);
+        graphCanvas.roles(roles);
+        settings.map(FileSettings::graph).ifPresent(loaded -> graph = loaded);
+    }
+
+    private void persistSettings() {
+        if (filePath == null) return;
+        try {
+            new FileSettings(graph, roles).save(filePath);
+        } catch (IOException exception) {
+            playbackInfo.setText("Graph-Einstellungen nicht gespeichert: " + exception.getMessage());
         }
     }
 
