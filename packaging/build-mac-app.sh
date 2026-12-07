@@ -20,7 +20,7 @@ case "$ARCH" in aarch64|x64) ;; *) echo "Aufruf: $0 aarch64|x64" >&2; exit 2;; e
 JDK_TAG="${JDK_TAG:-jdk-21.0.9+10}"
 JDK_FILE="${JDK_TAG#jdk-}"; JDK_FILE="${JDK_FILE/+/_}"
 JDK_URL="https://github.com/adoptium/temurin21-binaries/releases/download/${JDK_TAG}/OpenJDK21U-jdk_${ARCH}_mac_hotspot_${JDK_FILE}.tar.gz"
-VERSION="${APP_VERSION:-$(sed -n 's/^Version: *//p' PROJEKTSTATUS.txt | head -1)}"
+VERSION="${APP_VERSION:-$(sed -n 's/^Version: *\([0-9][0-9.]*\).*/\1/p' "$(dirname "$0")/../PROJEKTSTATUS.txt" | head -1)}"
 VERSION="${VERSION:-0.2.0}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
