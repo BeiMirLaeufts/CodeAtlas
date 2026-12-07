@@ -28,6 +28,8 @@ public class Build {
                 test(classpath, "SqlEngineCheck");
                 test(classpath, "codeatlas.ui.SqlPanelCheck");
                 test(classpath, "codeatlas.ui.StructuresCheck");
+                test(classpath, "codeatlas.school.SchoolCheck");
+                test(classpath, "codeatlas.ui.SchoolWorkbenchCheck");
             }
             Files.move(archive, build.resolve("CodeAtlas.jar"), StandardCopyOption.REPLACE_EXISTING);
             System.out.println("Erstellt: build/CodeAtlas.jar");

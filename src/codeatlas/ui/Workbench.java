@@ -5,6 +5,8 @@ import codeatlas.model.GraphSpec;
 import codeatlas.model.Trace;
 import codeatlas.model.Trace.Step;
 import codeatlas.model.Trace.Variable;
+import codeatlas.school.SchoolHost;
+import codeatlas.school.SchoolPanel;
 import codeatlas.trace.TraceRunner;
 
 import javax.swing.*;
@@ -34,6 +36,7 @@ final class Workbench extends JPanel {
     private final JButton open = Theme.button("Öffnen", false);
     private final JButton save = Theme.button("Speichern", false);
     private final JButton editGraph = Theme.button("Testgraph", false);
+    private final JButton school = Theme.button("Schule", false);
     private final JButton run = Theme.button("Code ausführen", true);
     private final JButton back = Theme.button("Zurück", false);
     private final JButton play = Theme.button("Abspielen", false);
@@ -83,7 +86,7 @@ final class Workbench extends JPanel {
         band.add(name, BorderLayout.WEST);
         var actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
         actions.setOpaque(false);
-        for (JButton button : List.of(examples, open, save, editGraph, run)) actions.add(button);
+        for (JButton button : List.of(examples, open, save, editGraph, school, run)) actions.add(button);
         band.add(actions, BorderLayout.EAST);
         return band;
     }
@@ -189,6 +192,7 @@ final class Workbench extends JPanel {
             menu.show(examples, 0, examples.getHeight());
         });
         open.addActionListener(event -> openFile());
+        school.addActionListener(event -> SchoolPanel.toggle(this, schoolHost()));
         save.addActionListener(event -> saveFile());
         editGraph.addActionListener(event -> editGraph());
         run.addActionListener(event -> {
@@ -342,6 +346,35 @@ final class Workbench extends JPanel {
     void shutdown() {
         pause();
         if (runner != null) runner.stop();
+    }
+
+    /** Einhängepunkt des Schulmodus (siehe codeatlas.school): Zugriff auf den Editor. */
+    private SchoolHost schoolHost() {
+        return new SchoolHost() {
+            @Override
+            public String source() {
+                return editor.source();
+            }
+
+            @Override
+            public String fileName() {
+                return fileName;
+            }
+
+            @Override
+            public void loadSource(String source, String name) {
+                fileName = name;
+                file.setText(name);
+                editor.source(source);
+                saved = editor.source();
+                invalidateRun("Aufgabe geladen");
+            }
+
+            @Override
+            public boolean confirmReplace() {
+                return Workbench.this.confirmReplace();
+            }
+        };
     }
 
     private boolean confirmReplace() {
