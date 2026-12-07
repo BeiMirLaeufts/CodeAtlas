@@ -15,7 +15,10 @@ public final class Main {
             Theme.apply();
             var app = new Workbench();
             var window = new JFrame("CodeAtlas");
-            window.setContentPane(app);
+            var tabs = new javax.swing.JTabbedPane();
+            tabs.addTab("Java", app);
+            tabs.addTab("SQL", new SqlPanel());
+            window.setContentPane(tabs);
             window.setMinimumSize(new Dimension(960, 600));
             window.setSize(1380, 810);
             window.setLocationRelativeTo(null);

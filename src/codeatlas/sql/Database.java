@@ -50,6 +50,11 @@ public final class Database {
         return db;
     }
 
+    /** Anzeigeform eines Werts (NULL, Zahlen ohne Rundungsrauschen). */
+    public static String format(Object value) {
+        return Text.show(value);
+    }
+
     public List<String> tableNames() {
         var names = new ArrayList<String>();
         for (String key : order) names.add(tables.get(key).name());
