@@ -37,6 +37,7 @@ import java.awt.geom.Point2D;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.function.BiFunction;
 
 /**
@@ -63,6 +64,8 @@ final class GraphEditor extends JPanel {
         return answer == null ? null : answer.toString();
     };
 
+    private final ArrayDeque<GraphSpec> undo = new ArrayDeque<>();
+    private GraphSpec beforeDrag;
     private String selectedNode;
     private GraphSpec.Edge selectedEdge;
     private String dragNode;
@@ -101,6 +104,7 @@ final class GraphEditor extends JPanel {
         tools.add(toolButton("Gewicht", this::weightSelected));
         tools.add(toolButton("Umkehren", this::reverseSelected));
         tools.add(toolButton("Löschen", this::deleteSelected));
+        tools.add(toolButton("Rückgängig", this::undo));
         add(tools, BorderLayout.NORTH);
 
         canvas.setPreferredSize(new Dimension(520, 380));
@@ -144,6 +148,14 @@ final class GraphEditor extends JPanel {
         canvas.setFocusable(true);
         canvas.getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0), "delete");
         canvas.getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_BACK_SPACE, 0), "delete");
+        canvas.getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_Z,
+                java.awt.event.InputEvent.CTRL_DOWN_MASK), "undo");
+        canvas.getActionMap().put("undo", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                undo();
+            }
+        });
         canvas.getActionMap().put("delete", new AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
@@ -229,7 +241,34 @@ final class GraphEditor extends JPanel {
         canvas.repaint();
     }
 
+    /** Zustand vor einer Änderung; null bei leerem Graphen. */
+    private GraphSpec snapshot() {
+        return draft().nodes().isEmpty() ? null : draft().toSpec();
+    }
+
+    private void remember(GraphSpec before) {
+        undo.push(before == null ? EMPTY : before);
+        while (undo.size() > 100) undo.removeLast();
+    }
+
+    private static final GraphSpec EMPTY = GraphSpec.parse("A", "", "A", false);
+
+    /** Nimmt die letzte Änderung zurück. */
+    void undo() {
+        if (undo.isEmpty()) {
+            warn("Nichts zum Rückgängigmachen.");
+            return;
+        }
+        GraphSpec before = undo.pop();
+        draft = before == EMPTY ? new GraphDraft() : GraphDraft.of(before);
+        selectedNode = null;
+        selectedEdge = null;
+        changed();
+        say("Letzte Änderung zurückgenommen.");
+    }
+
     private void setDirected(boolean value) {
+        remember(snapshot());
         draft().setDirected(value);
         selectedEdge = null;
         changed();
@@ -244,7 +283,9 @@ final class GraphEditor extends JPanel {
         String answer = prompter.apply("Neuer Name für Knoten " + selectedNode + ":", selectedNode);
         if (answer == null) return;
         try {
+            var before = snapshot();
             draft().rename(selectedNode, answer);
+            remember(before);
             selectedNode = answer.strip();
             changed();
             say("Knoten umbenannt.");
@@ -258,6 +299,7 @@ final class GraphEditor extends JPanel {
             warn("Zuerst einen Knoten auswählen.");
             return;
         }
+        remember(snapshot());
         draft().setStart(selectedNode);
         changed();
         say("Startknoten: " + selectedNode);
@@ -273,7 +315,9 @@ final class GraphEditor extends JPanel {
         if (answer == null) return;
         try {
             int weight = Integer.parseInt(answer.strip());
+            var before = snapshot();
             draft().setWeight(selectedEdge.from(), selectedEdge.to(), weight);
+            remember(before);
             selectedEdge = new GraphSpec.Edge(selectedEdge.from(), selectedEdge.to(), weight);
             changed();
             say("Gewicht gesetzt.");
@@ -290,7 +334,9 @@ final class GraphEditor extends JPanel {
             return;
         }
         try {
+            var before = snapshot();
             draft().reverseEdge(selectedEdge.from(), selectedEdge.to());
+            remember(before);
             selectedEdge = new GraphSpec.Edge(selectedEdge.to(), selectedEdge.from(), selectedEdge.weight());
             changed();
             say(draft().directed() ? "Richtung umgekehrt." : "Die Kante ist ungerichtet; die Richtung zeigt sich erst bei gerichteten Graphen.");
@@ -300,6 +346,7 @@ final class GraphEditor extends JPanel {
     }
 
     void deleteSelected() {
+        if (selectedNode != null || selectedEdge != null) remember(snapshot());
         if (selectedNode != null) {
             draft().removeNode(selectedNode);
             say("Knoten " + selectedNode + " mit seinen Kanten gelöscht.");
@@ -317,7 +364,9 @@ final class GraphEditor extends JPanel {
 
     void applyText() {
         try {
+            var before = snapshot();
             draft = GraphDraft.of(GraphSpec.fromText(text.getText()));
+            remember(before);
             selectedNode = null;
             selectedEdge = null;
             changed();
@@ -431,6 +480,7 @@ final class GraphEditor extends JPanel {
                 cursor = point;
             } else {
                 dragNode = node;
+                beforeDrag = snapshot();
                 grabX = pixel(node).getX() - point.getX();
                 grabY = pixel(node).getY() - point.getY();
             }
@@ -458,7 +508,9 @@ final class GraphEditor extends JPanel {
                 String target = nodeAt(event.getPoint());
                 if (target != null && !target.equals(edgeFrom)) {
                     try {
+                        var before = snapshot();
                         draft().addEdge(edgeFrom, target, 1);
+                        remember(before);
                         selectedNode = null;
                         selectedEdge = draft().edges().getLast();
                         say("Kante " + edgeFrom + (draft().directed() ? " → " : "–") + target
@@ -471,6 +523,7 @@ final class GraphEditor extends JPanel {
                     say("Kante abgebrochen: Zielknoten fehlt.");
                 }
             } else if (dragNode != null && moved) {
+                remember(beforeDrag);
                 changed();
             }
             edgeFrom = null;
@@ -503,7 +556,9 @@ final class GraphEditor extends JPanel {
             try {
                 double width = Math.max(1, canvas.getWidth() - 2 * MARGIN);
                 double height = Math.max(1, canvas.getHeight() - 2 * MARGIN);
+                var before = snapshot();
                 String name = draft().addNode((event.getX() - MARGIN) / width, (event.getY() - MARGIN) / height);
+                remember(before);
                 selectedNode = name;
                 selectedEdge = null;
                 changed();

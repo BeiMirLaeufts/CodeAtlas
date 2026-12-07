@@ -58,8 +58,9 @@ public final class RoleGraph {
             derived = true;
             Variable nodeVariable = find(variables, roles, Role.NODES);
             Variable edgeVariable = find(variables, roles, Role.EDGES);
-            nodes = new ArrayList<>(nodeLabels(nodeVariable));
-            edges = edgeVariable == null ? new ArrayList<>() : edges(edgeVariable, roles.format(), nodes, notes);
+            nodes = new ArrayList<>(nodeLabels(nodeVariable, notes, variables));
+            edges = edgeVariable == null ? new ArrayList<>()
+                    : edges(edgeVariable, roles.format(), nodes, notes, variables);
             for (GraphSpec.Edge edge : edges) {
                 addNode(nodes, edge.from());
                 addNode(nodes, edge.to());
@@ -138,9 +139,42 @@ public final class RoleGraph {
                 if (!directed) marked.add(edge.to() + ":" + edge.from());
             }
         }
+        if (step != null && derived) {
+            var ghosts = new LinkedHashSet<String>();
+            nodes.removeIf(label -> ghost(step, label, ghosts));
+            edges.removeIf(edge -> ghost(step, edge.from(), ghosts) || ghost(step, edge.to(), ghosts));
+            visited.removeIf(label -> ghost(step, label, ghosts));
+            frontier.removeIf(label -> ghost(step, label, ghosts));
+            values.keySet().removeIf(label -> ghost(step, label, ghosts));
+            if (current != null && ghost(step, current, ghosts)) current = null;
+            if (currentEdge != null && (ghost(step, currentEdge.from(), ghosts) || ghost(step, currentEdge.to(), ghosts))) {
+                currentEdge = null;
+            }
+            for (String id : ghosts) notes.add("Verweis #" + id + " nicht lesbar");
+        }
         boolean weighted = edges.stream().anyMatch(edge -> edge.weight() != 1);
         return new View(List.copyOf(nodes), List.copyOf(edges), directed, weighted, derived, visited, frontier,
                 current, currentEdge, values, marked, notes);
+    }
+
+    private static final Pattern REFERENCE_LABEL = Pattern.compile("^(?:[\\w.$]+\\s)?#(\\d+)$");
+
+    /**
+     * Ein Verweis, dessen Felder nicht aufgelöst wurden ("List12 #57", "#113", oder eine Zahl, die genau eine
+     * Objektnummer des Schritts ist und zu groß für einen Knotenindex), ist kein Knotenname.
+     */
+    private static boolean ghost(Step step, String label, Set<String> ids) {
+        var match = REFERENCE_LABEL.matcher(label.strip());
+        String id = null;
+        if (match.matches()) {
+            id = match.group(1);
+        } else {
+            Integer number = RichValue.integer(label);
+            if (number != null && number >= MAX_NODES && step.object(number) != null) id = number.toString();
+        }
+        if (id == null) return false;
+        ids.add(id);
+        return true;
     }
 
     // ---- Variablen finden ---------------------------------------------------------------
@@ -148,28 +182,16 @@ public final class RoleGraph {
     private static final java.util.regex.Pattern REFERENCE = java.util.regex.Pattern.compile("(\\w+) #(\\d+)");
     private static final int EXPAND_DEPTH = 3;
 
+    private static final int PATH_DEPTH = 3;
+    private static final int MAX_PATHS = 600;
+
     /**
-     * Lokale Variablen, statische Felder und die Felder von this (als this.feld). Verweise auf Objekte
+     * Alle Variablen, die der Schritt zeigt: lokale Variablen, die der Aufrufer (alle Frames), statische Felder
+     * und die Felder von Objekten als Pfade (this.adj, g.adj, g.knoten.kanten, bis Tiefe 3). Verweise auf Objekte
      * eigener Klassen ("Knoten #12") werden zu Knoten{name="A", ...} aufgelöst, damit die Rollen die Felder lesen.
      */
     public static List<Variable> visibleVariables(Step step) {
-        var all = new ArrayList<Variable>(step.variables());
-        for (Variable fixed : step.statics()) {
-            if (all.stream().noneMatch(variable -> variable.name().equals(fixed.name()))) all.add(fixed);
-        }
-        var candidates = new ArrayList<Variable>(all);
-        if (!step.frames().isEmpty()) candidates.addAll(step.frames().getFirst().locals());
-        for (Variable self : candidates) {
-            if (!self.name().equals("this") || self.ref() == 0) continue;
-            var object = step.object(self.ref());
-            if (object == null) continue;
-            for (var field : object.fields()) {
-                String text = field.value() == null ? "" : field.value();
-                boolean list = text.startsWith("[") && text.endsWith("]");
-                all.add(new Variable("this." + field.name(), field.type(), list ? Trace.Kind.LIST : Trace.Kind.OBJECT,
-                        text, list ? splitTop(text.substring(1, text.length() - 1)) : List.of(), field.ref(), List.of()));
-            }
-        }
+        var all = pathVariables(step);
         if (step.heap().isEmpty()) return all;
         var expanded = new ArrayList<Variable>();
         for (Variable variable : all) {
@@ -179,6 +201,64 @@ public final class RoleGraph {
                     variable.ref(), variable.rows()));
         }
         return expanded;
+    }
+
+    /** Namen aller sichtbaren Variablen eines Schritts einschließlich Feldpfaden (ohne die Textauflösung). */
+    public static List<String> variableNames(Step step) {
+        return pathVariables(step).stream().map(Variable::name).toList();
+    }
+
+    private static List<Variable> pathVariables(Step step) {
+        var all = new ArrayList<Variable>();
+        var names = new LinkedHashSet<String>();
+        var roots = new ArrayList<Variable>(step.variables());
+        for (Variable fixed : step.statics()) roots.add(fixed);
+        for (var frame : step.frames()) roots.addAll(frame.locals());
+        for (Variable root : roots) {
+            if (names.add(root.name())) all.add(root);
+        }
+        var byId = new java.util.HashMap<Long, Trace.HeapObject>();
+        for (var object : step.heap()) byId.put(object.id(), object);
+        for (Variable root : List.copyOf(all)) {
+            if (root.ref() != 0) addFields(all, names, byId, root.name(), root.ref(), PATH_DEPTH, new ArrayList<>());
+        }
+        return all;
+    }
+
+    private static void addFields(List<Variable> all, Set<String> names, Map<Long, Trace.HeapObject> heap,
+                                  String path, long ref, int depth, List<Long> seen) {
+        var object = heap.get(ref);
+        if (object == null || depth <= 0 || seen.contains(ref) || all.size() >= MAX_PATHS) return;
+        seen.add(ref);
+        for (var field : object.fields()) {
+            String name = path + "." + field.name();
+            if (!names.add(name)) continue;
+            all.add(fieldVariable(name, field));
+        }
+        for (var field : object.fields()) {
+            if (field.ref() != 0) {
+                addFields(all, names, heap, path + "." + field.name(), field.ref(), depth - 1, seen);
+            }
+        }
+        seen.remove(ref);
+    }
+
+    private static Variable fieldVariable(String name, Trace.Field field) {
+        String text = field.value() == null ? "" : field.value();
+        if (field.ref() != 0) {
+            return new Variable(name, field.type(), Trace.Kind.OBJECT, text, List.of(), field.ref(), List.of());
+        }
+        if (text.startsWith("[") && text.endsWith("]")) {
+            Trace.Kind kind = field.type().endsWith("[][]") ? Trace.Kind.GRID
+                    : field.type().endsWith("[]") ? Trace.Kind.ARRAY : Trace.Kind.LIST;
+            return new Variable(name, field.type(), kind, text, splitTop(text.substring(1, text.length() - 1)),
+                    0L, List.of());
+        }
+        if (text.startsWith("{") && text.endsWith("}")) {
+            return new Variable(name, field.type(), Trace.Kind.MAP, text,
+                    splitTop(text.substring(1, text.length() - 1)), 0L, List.of());
+        }
+        return new Variable(name, field.type(), Trace.Kind.SCALAR, text, List.of(), 0L, List.of());
     }
 
     /** Teilt "a, b, [c, d]" an den Kommas der obersten Ebene (Anführungszeichen und Klammern bleiben ganz). */
@@ -248,7 +328,7 @@ public final class RoleGraph {
 
     // ---- Knoten -------------------------------------------------------------------------
 
-    private static List<String> nodeLabels(Variable variable) {
+    private static List<String> nodeLabels(Variable variable, List<String> notes, List<Variable> variables) {
         var result = new ArrayList<String>();
         if (variable == null) return result;
         if (variable.collection()) {
@@ -260,7 +340,9 @@ public final class RoleGraph {
             }
         } else {
             Integer count = RichValue.integer(variable.value());
-            if (count != null) {
+            if (count == null && (variable.ref() != 0 || variable.value().contains("{"))) {
+                notes.add("„" + variable.name() + "“ ist keine Sammlung und keine Zahl." + suggestion(variable, variables, false));
+            } else if (count != null) {
                 for (int i = 0; i < Math.min(count, MAX_NODES); i++) result.add(Integer.toString(i));
             } else {
                 String label = RichValue.label(RichValue.parse(variable.value()));
@@ -285,13 +367,25 @@ public final class RoleGraph {
     // ---- Kanten -------------------------------------------------------------------------
 
     private static List<GraphSpec.Edge> edges(Variable variable, EdgeFormat format, List<String> nodes,
-                                              List<String> notes) {
+                                              List<String> notes, List<Variable> variables) {
         if (!variable.collection()) {
-            notes.add("„" + variable.name() + "“ ist keine Sammlung oder kein Array.");
+            notes.add("„" + variable.name() + "“ ist keine Sammlung oder kein Array." + suggestion(variable, variables, true));
             return new ArrayList<>();
         }
         if (variable.items().contains("…")) notes.add("Nur die ersten Einträge von „" + variable.name() + "“ sind sichtbar.");
         return edgesFrom(variable.items(), format, nodes);
+    }
+
+    /** " Meintest du g.adj?" — Felder des Objekts, die eine Sammlung (oder bei Knoten auch eine Zahl) sind. */
+    private static String suggestion(Variable variable, List<Variable> variables, boolean collectionsOnly) {
+        String prefix = variable.name() + ".";
+        var found = new ArrayList<String>();
+        for (Variable other : variables) {
+            if (!other.name().startsWith(prefix)) continue;
+            if (other.collection() || !collectionsOnly && RichValue.integer(other.value()) != null) found.add(other.name());
+        }
+        if (found.isEmpty()) return variable.ref() != 0 ? " Das Objekt hat keine passenden Felder." : "";
+        return " Meintest du " + String.join(" oder ", found.subList(0, Math.min(3, found.size()))) + "?";
     }
 
     static List<GraphSpec.Edge> edgesFrom(List<String> items, EdgeFormat format, List<String> nodes) {

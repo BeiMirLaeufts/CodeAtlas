@@ -133,7 +133,7 @@ public final class GraphDraft {
             throw new IllegalArgumentException("Eine Kante braucht zwei vorhandene Knoten.");
         }
         if (from.equals(to)) throw new IllegalArgumentException("Schleifen (Kante von einem Knoten zu sich selbst) sind nicht möglich.");
-        if (Math.abs(weight) > GraphSpec.MAX_WEIGHT) {
+        if (GraphSpec.outOfRange(weight)) {
             throw new IllegalArgumentException("Gewicht außerhalb von ±" + GraphSpec.MAX_WEIGHT + ".");
         }
         if (hasEdge(from, to)) throw new IllegalArgumentException("Die Kante " + from + "–" + to + " gibt es schon.");
@@ -148,7 +148,7 @@ public final class GraphDraft {
     public void setWeight(String from, String to, int weight) {
         int index = indexOf(from, to);
         if (index < 0) throw new IllegalArgumentException("Keine Kante " + from + "–" + to);
-        if (Math.abs(weight) > GraphSpec.MAX_WEIGHT) {
+        if (GraphSpec.outOfRange(weight)) {
             throw new IllegalArgumentException("Gewicht außerhalb von ±" + GraphSpec.MAX_WEIGHT + ".");
         }
         var edge = edges.get(index);

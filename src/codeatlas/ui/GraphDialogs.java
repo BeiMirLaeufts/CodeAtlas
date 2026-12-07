@@ -5,8 +5,8 @@ import codeatlas.model.GraphRoles.Direction;
 import codeatlas.model.GraphRoles.EdgeFormat;
 import codeatlas.model.GraphRoles.Role;
 import codeatlas.model.GraphSpec;
+import codeatlas.model.RoleGraph;
 import codeatlas.model.Trace.Step;
-import codeatlas.model.Trace.Variable;
 
 import javax.swing.JComboBox;
 import javax.swing.JOptionPane;
@@ -50,9 +50,10 @@ final class GraphDialogs {
     static List<String> variableNames(List<Step> steps) {
         Set<String> names = new LinkedHashSet<>();
         for (Step step : steps) {
-            for (Variable variable : step.variables()) names.add(variable.name());
+            names.addAll(RoleGraph.variableNames(step));
         }
         names.remove("args");
+        names.remove("this");
         return new ArrayList<>(names);
     }
 
