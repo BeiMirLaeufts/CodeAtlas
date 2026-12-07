@@ -10,7 +10,7 @@ import java.util.Set;
 final class Parser {
     private enum Kind { WORD, QUOTED, NUMBER, STRING, OP, END }
 
-    private record Token(Kind kind, String text, int pos) {
+    private record Token(Kind kind, String text, int pos, int end) {
         boolean is(String keyword) { return kind == Kind.WORD && text.equalsIgnoreCase(keyword); }
         boolean op(String symbol) { return kind == Kind.OP && text.equals(symbol); }
     }
@@ -18,12 +18,15 @@ final class Parser {
     private static final Set<String> RESERVED = Set.of("SELECT", "FROM", "WHERE", "GROUP", "BY", "HAVING", "ORDER",
             "LIMIT", "OFFSET", "JOIN", "INNER", "LEFT", "RIGHT", "OUTER", "CROSS", "ON", "AS", "AND", "OR", "NOT", "IN",
             "IS", "NULL", "LIKE", "BETWEEN", "UNION", "SET", "VALUES", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP",
-            "TABLE", "DISTINCT", "CASE", "WHEN", "THEN", "ELSE", "END", "EXISTS", "ASC", "DESC", "INTO");
+            "TABLE", "DISTINCT", "CASE", "WHEN", "THEN", "ELSE", "END", "EXISTS", "ASC", "DESC", "INTO", "INTERSECT", "EXCEPT",
+            "NATURAL", "USING", "FULL");
     static final List<String> STATEMENTS = List.of("SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP");
 
     private final String text;
     private final List<Token> tokens = new ArrayList<>();
     private int at;
+    private int depth;
+    private static final int MAX_DEPTH = 150;
 
     private Parser(String text) {
         this.text = text;
@@ -32,6 +35,14 @@ final class Parser {
 
     /** Liest ein Skript mit beliebig vielen durch Semikolon getrennten Anweisungen. */
     static List<Stmt> parseScript(String sql) {
+        try {
+            return parseScriptUnchecked(sql);
+        } catch (StackOverflowError e) {
+            throw new SqlException("Ausdruck zu tief verschachtelt: Die Anweisung enthält zu viele ineinander liegende Klammern oder Unterabfragen.");
+        }
+    }
+
+    private static List<Stmt> parseScriptUnchecked(String sql) {
         var parser = new Parser(sql);
         var result = new ArrayList<Stmt>();
         while (true) {
@@ -91,35 +102,43 @@ final class Parser {
                     i++;
                 }
                 if (!closed) throw errorAt(start, "Der Text ab hier ist nicht beendet. Es fehlt das schließende einfache Anführungszeichen (').");
-                tokens.add(new Token(Kind.STRING, sb.toString(), start));
+                tokens.add(new Token(Kind.STRING, sb.toString(), start, i));
             } else if (c == '"' || c == '`') {
                 int start = i++;
                 int end = text.indexOf(c, i);
                 if (end < 0) throw errorAt(start, "Der Name in Anführungszeichen ist nicht beendet (" + c + " fehlt).");
-                tokens.add(new Token(Kind.QUOTED, text.substring(i, end), start));
+                tokens.add(new Token(Kind.QUOTED, text.substring(i, end), start, end + 1));
                 i = end + 1;
             } else if (Character.isDigit(c) || (c == '.' && i + 1 < n && Character.isDigit(text.charAt(i + 1)))) {
                 int start = i;
                 while (i < n && (Character.isDigit(text.charAt(i)) || text.charAt(i) == '.')) i++;
-                tokens.add(new Token(Kind.NUMBER, text.substring(start, i), start));
+                if (i < n && (text.charAt(i) == 'e' || text.charAt(i) == 'E')) {
+                    int j = i + 1;
+                    if (j < n && (text.charAt(j) == '+' || text.charAt(j) == '-')) j++;
+                    if (j < n && Character.isDigit(text.charAt(j))) {
+                        while (j < n && Character.isDigit(text.charAt(j))) j++;
+                        i = j;
+                    }
+                }
+                tokens.add(new Token(Kind.NUMBER, text.substring(start, i), start, i));
             } else if (Character.isLetter(c) || c == '_') {
                 int start = i;
                 while (i < n && (Character.isLetterOrDigit(text.charAt(i)) || text.charAt(i) == '_')) i++;
-                tokens.add(new Token(Kind.WORD, text.substring(start, i), start));
+                tokens.add(new Token(Kind.WORD, text.substring(start, i), start, i));
             } else {
                 String two = i + 1 < n ? text.substring(i, i + 2) : "";
                 if (Set.of("<>", "!=", "<=", ">=", "||", "==").contains(two)) {
-                    tokens.add(new Token(Kind.OP, two, i));
+                    tokens.add(new Token(Kind.OP, two, i, i + 2));
                     i += 2;
                 } else if ("=<>+-*/%(),.;".indexOf(c) >= 0) {
-                    tokens.add(new Token(Kind.OP, String.valueOf(c), i));
+                    tokens.add(new Token(Kind.OP, String.valueOf(c), i, i + 1));
                     i++;
                 } else {
                     throw errorAt(i, "Das Zeichen '" + c + "' ist in SQL an dieser Stelle nicht erlaubt.");
                 }
             }
         }
-        tokens.add(new Token(Kind.END, "", n));
+        tokens.add(new Token(Kind.END, "", n, n));
     }
 
     private SqlException errorAt(int pos, String message) {
@@ -137,6 +156,13 @@ final class Parser {
 
     private String describe(Token token) {
         return token.kind == Kind.END ? "das Ende des Skripts" : "'" + token.text + "'";
+    }
+
+    private void enter() {
+        if (++depth > MAX_DEPTH) {
+            throw error(peek(), "Ausdruck zu tief verschachtelt: Hier liegen mehr als " + MAX_DEPTH
+                    + " Klammern oder Unterabfragen ineinander. Vereinfache den Ausdruck.");
+        }
     }
 
     private Token peek() { return tokens.get(at); }
@@ -198,7 +224,8 @@ final class Parser {
 
     private Stmt statement() {
         Token first = peek();
-        if (first.is("SELECT")) return select();
+        if (first.is("SELECT")) return query();
+        if (first.is("WITH")) throw error(first, "WITH (benannte Teilabfragen) wird in CodeAtlas noch nicht unterstützt. Nutze stattdessen eine Unterabfrage im FROM: SELECT ... FROM (SELECT ...) AS name.");
         if (first.is("INSERT")) return insert();
         if (first.is("UPDATE")) return update();
         if (first.is("DELETE")) return delete();
@@ -211,6 +238,47 @@ final class Parser {
         }
         throw error(first, "Eine Anweisung muss mit SELECT, INSERT, UPDATE, DELETE, CREATE oder DROP beginnen, "
                 + "gefunden wurde " + describe(first) + "." + hint);
+    }
+
+    /** SELECT, gegebenenfalls mit UNION / INTERSECT / EXCEPT verbunden. */
+    private Stmt query() {
+        Select first = select();
+        if (!isSetOp(peek())) return first;
+        var parts = new ArrayList<Select>();
+        var ops = new ArrayList<String>();
+        parts.add(first);
+        while (isSetOp(peek())) {
+            Token op = next();
+            String name = op.text.toUpperCase();
+            if (name.equals("UNION") && accept("ALL")) name = "UNION ALL";
+            Select prev = parts.get(parts.size() - 1);
+            if (!prev.orderBy().isEmpty() || prev.limit() != null) {
+                throw error(op, "ORDER BY und LIMIT gehören ans Ende der ganzen Abfrage, nicht vor " + name + ".");
+            }
+            ops.add(name);
+            if (!peek().is("SELECT")) throw error(peek(), "Nach " + name + " muss eine weitere SELECT-Abfrage folgen.");
+            parts.add(select());
+        }
+        Select last = parts.get(parts.size() - 1);
+        parts.set(parts.size() - 1, new Select(last.distinct(), last.items(), last.from(), last.joins(), last.where(),
+                last.groupBy(), last.having(), List.of(), null, null));
+        return new Compound(parts, ops, last.orderBy(), last.limit(), last.offset());
+    }
+
+    private static boolean isSetOp(Token t) {
+        return t.is("UNION") || t.is("INTERSECT") || t.is("EXCEPT");
+    }
+
+    /** Unterabfrage in Klammern (die öffnende Klammer ist schon gelesen). */
+    private Select subquery() {
+        enter();
+        Select query = select();
+        depth--;
+        if (isSetOp(peek())) {
+            throw error(peek(), peek().text.toUpperCase() + " wird innerhalb einer Unterabfrage in CodeAtlas noch nicht unterstützt. "
+                    + "Es geht nur auf der obersten Ebene einer Abfrage.");
+        }
+        return query;
     }
 
     private Select select() {
@@ -227,9 +295,9 @@ final class Parser {
             from = tableRef();
             while (true) {
                 if (acceptOp(",")) {
-                    joins.add(new Join("CROSS", tableRef(), null));
+                    joins.add(new Join("CROSS", tableRef(), null, null, false));
                 } else if (peek().is("JOIN") || peek().is("INNER") || peek().is("LEFT") || peek().is("CROSS")
-                        || peek().is("RIGHT")) {
+                        || peek().is("RIGHT") || peek().is("NATURAL") || peek().is("FULL")) {
                     joins.add(join());
                 } else {
                     break;
@@ -270,39 +338,54 @@ final class Parser {
                 limit = expr();
             }
         }
-        if (peek().is("UNION")) {
-            throw error(peek(), "UNION wird in diesem Lernwerkzeug noch nicht unterstützt.");
-        }
         return new Select(distinct, items, from, joins, where, groupBy, having, orderBy, limit, offset);
     }
 
     private Item selectItem() {
-        if (acceptOp("*")) return new Item(null, null, true, null);
+        if (acceptOp("*")) return new Item(null, null, true, null, "*");
         if ((peek().kind == Kind.WORD || peek().kind == Kind.QUOTED) && tokens.get(at + 1).op(".")
                 && tokens.get(at + 2).op("*")) {
             String table = next().text;
             at += 2;
-            return new Item(null, null, true, table);
+            return new Item(null, null, true, table, table + ".*");
         }
+        int startPos = peek().pos;
         Expr e = expr();
+        String exprText = text.substring(startPos, tokens.get(at - 1).end);
         String alias = null;
         if (accept("AS")) alias = identifier("Ein Spaltenname nach AS");
         else if (peek().kind == Kind.QUOTED
                 || (peek().kind == Kind.WORD && !RESERVED.contains(peek().text.toUpperCase()))) alias = next().text;
-        return new Item(e, alias, false, null);
+        return new Item(e, alias, false, null, exprText);
     }
 
     private TableRef tableRef() {
+        if (acceptOp("(")) {
+            if (!peek().is("SELECT")) {
+                throw error(peek(), "In Klammern nach FROM wird eine Unterabfrage (SELECT ...) erwartet, gefunden wurde " + describe(peek()) + ".");
+            }
+            Select sub = subquery();
+            expectOp(")");
+            String alias = null;
+            if (accept("AS")) alias = identifier("Ein Alias-Name nach AS");
+            else if (peek().kind == Kind.QUOTED
+                    || (peek().kind == Kind.WORD && !RESERVED.contains(peek().text.toUpperCase()))) alias = next().text;
+            return new TableRef(null, alias, sub);
+        }
         String name = identifier("Ein Tabellenname");
         String alias = null;
         if (accept("AS")) alias = identifier("Ein Alias-Name nach AS");
         else if (peek().kind == Kind.QUOTED
                 || (peek().kind == Kind.WORD && !RESERVED.contains(peek().text.toUpperCase()))) alias = next().text;
-        return new TableRef(name, alias);
+        return new TableRef(name, alias, null);
     }
 
     private Join join() {
         String type = "INNER";
+        boolean natural = accept("NATURAL");
+        if (peek().is("FULL")) {
+            throw error(peek(), "FULL JOIN wird in CodeAtlas noch nicht unterstützt. Nutze LEFT JOIN (und ggf. die Tabellen vertauscht).");
+        }
         if (accept("LEFT")) {
             type = "LEFT";
             accept("OUTER");
@@ -316,14 +399,26 @@ final class Parser {
         expect("JOIN");
         TableRef table = tableRef();
         Expr on = null;
-        if (!type.equals("CROSS")) {
-            if (!peek().is("ON")) {
-                throw error(peek(), "Nach JOIN " + table.name() + " fehlt die Bedingung: ON <Tabelle1>.<Spalte> = <Tabelle2>.<Spalte>.");
+        List<String> using = null;
+        if (natural) {
+            if (type.equals("CROSS")) throw error(peek(), "NATURAL und CROSS lassen sich nicht kombinieren.");
+        } else if (!type.equals("CROSS")) {
+            if (accept("USING")) {
+                expectOp("(");
+                using = new ArrayList<>();
+                do {
+                    using.add(identifier("Ein Spaltenname"));
+                } while (acceptOp(","));
+                expectOp(")");
+            } else if (peek().is("ON")) {
+                at++;
+                on = expr();
+            } else {
+                throw error(peek(), "Nach JOIN " + table.label() + " fehlt die Bedingung: ON <Tabelle1>.<Spalte> = <Tabelle2>.<Spalte> "
+                        + "oder USING (<gemeinsame Spalte>).");
             }
-            at++;
-            on = expr();
         }
-        return new Join(type, table, on);
+        return new Join(type, table, on, using, natural);
     }
 
     private Stmt insert() {
@@ -483,7 +578,14 @@ final class Parser {
 
     // ------------------------------------------------------------- Ausdrücke
 
-    Expr expr() { return or(); }
+    Expr expr() {
+        enter();
+        try {
+            return or();
+        } finally {
+            depth--;
+        }
+    }
 
     private Expr or() {
         Expr left = and();
@@ -500,7 +602,12 @@ final class Parser {
     private Expr not() {
         if (peek().is("NOT") && !tokens.get(at + 1).is("EXISTS")) {
             at++;
-            return new Unary("NOT", not());
+            enter();
+            try {
+                return new Unary("NOT", not());
+            } finally {
+                depth--;
+            }
         }
         return comparison();
     }
@@ -534,7 +641,7 @@ final class Parser {
                 } else if (accept("IN")) {
                     expectOp("(");
                     if (peek().is("SELECT")) {
-                        Select query = select();
+                        Select query = subquery();
                         expectOp(")");
                         left = new InSub(left, query, negated);
                     } else {
@@ -580,8 +687,16 @@ final class Parser {
     }
 
     private Expr unary() {
-        if (acceptOp("-")) return new Unary("-", unary());
-        if (acceptOp("+")) return unary();
+        if (peek().op("-") || peek().op("+")) {
+            boolean minus = next().text.equals("-");
+            enter();
+            try {
+                Expr inner = unary();
+                return minus ? new Unary("-", inner) : inner;
+            } finally {
+                depth--;
+            }
+        }
         return primary();
     }
 
@@ -591,8 +706,14 @@ final class Parser {
             case NUMBER -> {
                 at++;
                 try {
-                    return new Lit(token.text.contains(".") ? (Object) Double.parseDouble(token.text)
-                            : (Object) Long.parseLong(token.text));
+                    if (token.text.contains(".") || token.text.contains("e") || token.text.contains("E")) {
+                        return new Lit(Double.parseDouble(token.text));
+                    }
+                    try {
+                        return new Lit(Long.parseLong(token.text));
+                    } catch (NumberFormatException tooBig) {
+                        return new Lit(Double.parseDouble(token.text)); // wie SQLite: zu große Ganzzahl wird REAL
+                    }
                 } catch (NumberFormatException e) {
                     throw error(token, "'" + token.text + "' ist keine gültige Zahl.");
                 }
@@ -605,7 +726,7 @@ final class Parser {
                 if (token.op("(")) {
                     at++;
                     if (peek().is("SELECT")) {
-                        Select query = select();
+                        Select query = subquery();
                         expectOp(")");
                         return new Sub(query);
                     }
@@ -626,9 +747,19 @@ final class Parser {
             boolean negated = accept("NOT");
             expect("EXISTS");
             expectOp("(");
-            Select query = select();
+            Select query = subquery();
             expectOp(")");
             return new Exists(query, negated);
+        }
+        if (token.is("CAST") && tokens.get(at + 1).op("(")) {
+            at += 2;
+            Expr inner = expr();
+            expect("AS");
+            if (peek().kind != Kind.WORD) throw error(peek(), "Nach AS wurde ein Typname erwartet (INTEGER, REAL oder TEXT).");
+            String type = next().text.toUpperCase();
+            if (peek().op("(")) skipParens();
+            expectOp(")");
+            return new Cast(inner, type);
         }
         if (token.is("CASE")) {
             at++;

@@ -35,6 +35,8 @@ final class SqlPanel extends JPanel {
     private final JLabel rowInfo = Theme.label(" ", 12, false, Theme.MUTED);
     private final JLabel dbInfo = Theme.label("", 13, false, Theme.MUTED);
     private final JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 4));
+    private final JPanel brand = new JPanel();
+    private final JLabel brandSubtitle = Theme.label("SQL-Labor", 13, false, Theme.MUTED);
     private final JButton examples = Theme.button("Beispiele ▾", false);
     private final JButton open = Theme.button("Öffnen", false);
     private final JButton save = Theme.button("Speichern", false);
@@ -67,6 +69,10 @@ final class SqlPanel extends JPanel {
         add(toolbar(), BorderLayout.NORTH);
         add(panes(), BorderLayout.CENTER);
         add(navigation(), BorderLayout.SOUTH);
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent event) { adaptToWidth(); }
+        });
         wire();
         loadSample(Samples.SCHULE);
     }
@@ -74,19 +80,29 @@ final class SqlPanel extends JPanel {
     // ------------------------------------------------------------- Aufbau
 
     private JPanel toolbar() {
-        var band = new JPanel(new BorderLayout(12, 8));
+        // Eine umbrechende Leiste: Titel und Knöpfe rutschen bei Platzmangel in eine zweite Zeile.
+        var band = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 8, 6));
         band.setOpaque(false);
-        var name = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        name.setOpaque(false);
-        name.add(Theme.label("◈", 28, true, Theme.MINT));
-        name.add(Theme.label("CodeAtlas", 25, true, Theme.TEXT));
-        name.add(Theme.label("SQL-Labor", 13, false, Theme.MUTED));
-        band.add(name, BorderLayout.WEST);
-        var actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
-        actions.setOpaque(false);
-        for (JButton button : List.of(examples, open, save, export, reset, run)) actions.add(button);
-        band.add(actions, BorderLayout.EAST);
+        brand.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        brand.setOpaque(false);
+        brand.add(Theme.label("◈", 28, true, Theme.MINT));
+        brand.add(Theme.label("CodeAtlas", 25, true, Theme.TEXT));
+        brand.add(brandSubtitle);
+        band.add(brand);
+        for (JButton button : List.of(examples, open, save, export, reset, run)) band.add(button);
         return band;
+    }
+
+    /** Blendet den Titel bei Platzmangel aus (kleines Fenster oder große Schrift), damit die Knöpfe lesbar bleiben. */
+    private void adaptToWidth() {
+        int width = getWidth();
+        boolean showBrand = width >= Theme.scaled(720);
+        boolean showSubtitle = width >= Theme.scaled(1000);
+        if (brand.isVisible() != showBrand || brandSubtitle.isVisible() != showSubtitle) {
+            brand.setVisible(showBrand);
+            brandSubtitle.setVisible(showSubtitle);
+            revalidate();
+        }
     }
 
     private JPanel panes() {
@@ -159,12 +175,76 @@ final class SqlPanel extends JPanel {
         body.add(tableScroll);
         visual.add(body);
 
-        JPanel row = new JPanel(new GridBagLayout());
+        JPanel row = new JPanel(new Panes(tables, query, visual));
         row.setOpaque(false);
-        addPane(row, tables, 0, 0.17, 0);
-        addPane(row, query, 1, 0.38, 7);
-        addPane(row, visual, 2, 0.45, 7);
+        row.add(tables);
+        row.add(query);
+        row.add(visual);
         return row;
+    }
+
+    /**
+     * Ordnet Tabellenübersicht, Editor und Abarbeitung an: nebeneinander, solange jede Spalte ihre Mindestbreite
+     * behält; sonst Editor und Abarbeitung nebeneinander (Tabellen darüber links); zuletzt alles untereinander.
+     */
+    private static final class Panes implements LayoutManager {
+        private final Component tables;
+        private final Component query;
+        private final Component visual;
+
+        Panes(Component tables, Component query, Component visual) {
+            this.tables = tables;
+            this.query = query;
+            this.visual = visual;
+        }
+
+        @Override public void addLayoutComponent(String name, Component comp) { }
+        @Override public void removeLayoutComponent(Component comp) { }
+        @Override public Dimension preferredLayoutSize(Container parent) { return new Dimension(Theme.scaled(900), Theme.scaled(420)); }
+        @Override public Dimension minimumLayoutSize(Container parent) { return new Dimension(Theme.scaled(300), Theme.scaled(300)); }
+
+        @Override
+        public void layoutContainer(Container parent) {
+            Insets in = parent.getInsets();
+            int x = in.left;
+            int y = in.top;
+            int w = parent.getWidth() - in.left - in.right;
+            int h = parent.getHeight() - in.top - in.bottom;
+            int gap = Theme.scaled(7);
+            int minTables = Theme.scaled(150);
+            int minQuery = Theme.scaled(290);
+            int minVisual = Theme.scaled(330);
+            if (w >= minTables + minQuery + minVisual + 2 * gap) {
+                int spare = w - 2 * gap;
+                int wt = Math.max(minTables, (int) Math.round(spare * 0.17));
+                int wq = Math.max(minQuery, (int) Math.round(spare * 0.38));
+                int wv = spare - wt - wq;
+                if (wv < minVisual) {
+                    wq -= minVisual - wv;
+                    wv = minVisual;
+                }
+                tables.setBounds(x, y, wt, h);
+                query.setBounds(x + wt + gap, y, wq, h);
+                visual.setBounds(x + wt + wq + 2 * gap, y, wv, h);
+            } else if (w >= minQuery + minVisual + gap) {
+                int wl = Math.max(minQuery, (int) Math.round((w - gap) * 0.45));
+                int wr = w - gap - wl;
+                if (wr < minVisual) {
+                    wl -= minVisual - wr;
+                    wr = minVisual;
+                }
+                int ht = Math.max(Theme.scaled(110), (int) Math.round((h - gap) * 0.28));
+                tables.setBounds(x, y, wl, ht);
+                query.setBounds(x, y + ht + gap, wl, Math.max(0, h - ht - gap));
+                visual.setBounds(x + wl + gap, y, wr, h);
+            } else {
+                int ht = Math.max(Theme.scaled(90), (int) Math.round((h - 2 * gap) * 0.2));
+                int hq = (int) Math.round((h - 2 * gap - ht) * 0.5);
+                tables.setBounds(x, y, w, ht);
+                query.setBounds(x, y + ht + gap, w, hq);
+                visual.setBounds(x, y + ht + hq + 2 * gap, w, Math.max(0, h - ht - hq - 2 * gap));
+            }
+        }
     }
 
     private void styleText(JTextArea area, boolean mono) {
@@ -215,18 +295,6 @@ final class SqlPanel extends JPanel {
 
     private static String escape(String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-
-    private void addPane(JPanel row, JPanel panel, int column, double weight, int gap) {
-        panel.setPreferredSize(new Dimension(0, 0));
-        panel.setMinimumSize(new Dimension(0, 0));
-        var layout = new GridBagConstraints();
-        layout.gridx = column;
-        layout.weightx = weight;
-        layout.weighty = 1;
-        layout.fill = GridBagConstraints.BOTH;
-        layout.insets = new Insets(0, gap, 0, 0);
-        row.add(panel, layout);
     }
 
     private JPanel heading(String title, JLabel subtitle) {
@@ -328,13 +396,28 @@ final class SqlPanel extends JPanel {
             showMessages(List.of(), "Der Editor ist leer. Schreibe zum Beispiel: SELECT * FROM schueler;");
             return;
         }
-        showOutcomes(database.execute(sql));
+        showOutcomes(safely(database, sql));
+    }
+
+    /** Führt SQL aus und fängt auch unerwartete Fehler ab, damit die Oberfläche bedienbar bleibt. */
+    private static List<Outcome> safely(Database db, String sql) {
+        try {
+            return db.execute(sql);
+        } catch (Throwable problem) {
+            if (problem instanceof ThreadDeath || problem instanceof VirtualMachineError && !(problem instanceof StackOverflowError)) {
+                throw (Error) problem;
+            }
+            String why = problem instanceof StackOverflowError
+                    ? "Ausdruck zu tief verschachtelt: Die Anweisung enthält zu viele ineinander liegende Klammern oder Unterabfragen."
+                    : "Die Anweisung konnte nicht ausgeführt werden (" + problem.getClass().getSimpleName() + "). Bitte vereinfache sie.";
+            return List.of(new Outcome(sql.strip(), why, null, true));
+        }
     }
 
     /** Ersetzt die Datenbank durch das Ergebnis eines Skripts (Import). */
     void importScript(String script) {
         var fresh = new Database();
-        var outcomes = fresh.execute(script);
+        var outcomes = safely(fresh, script);
         if (outcomes.stream().anyMatch(Outcome::error)) {
             showOutcomes(outcomes);
             return;
