@@ -49,6 +49,26 @@ UMGESETZT
     erscheinen nicht mehr in der Programmausgabe. Nur die Graph-API wird beim
     Schrittweise-Ausführen ausgeblendet, ein eigenes Paket codeatlas.lesson
     nicht mehr.
+[x] Datenstrukturen: Map (HashMap, LinkedHashMap, TreeMap) als Tabelle,
+    mehrdimensionale Arrays als Gitter mit Zeilen-/Spaltennummern, Records,
+    StringBuilder und längere Strings als Zeichenzellen, PriorityQueue (Heap-
+    Reihenfolge), TreeSet, Vector, List.of. Aufzeichnung: SnapshotReader,
+    Trace (Kind MAP/GRID/TEXT/PRIORITY, Variable.ref/rows, HeapObject, Frame).
+[x] Objekte und Verweise: Objekte eigener Klassen werden mit allen Feldern
+    aufgezeichnet (auch erreichbar über Felder, Sammlungen und statische
+    Felder, höchstens 120 Objekte). Ansicht HeapView mit Referenzpfeilen,
+    Namensschildern (Variable ▼), neu = grün, geändert = gelb.
+[x] Baum- und Listenerkennung: Klassen mit Feldern des eigenen Typs werden
+    automatisch erkannt. Zwei oder mehr Selbstverweise = Binärbaum, ein
+    Selbstverweis = verkettete Liste (prev/parent-Felder als gestrichelte
+    Rückverweise). Übrige Objekte erscheinen als Karten mit Pfeilen.
+[x] Rekursion: Aufrufstapel mit Parametern je Aufruf (Trace.Frame) und
+    Aufrufbaum (CallTree/CallTreeView): neuer Aufruf, Rücksprung ("Rücksprung:
+    fib(1) ist fertig, weiter in fib(2)"), laufender Aufruf gold, wartende grün,
+    zurückgekehrte grau mit Haken. Beides im Tab "Strukturen".
+[x] Neue Beispiele: Bubble-, Selection-, Insertion-Sort, binäre Suche,
+    Binärbaum einfügen, verkettete Liste, Fibonacci, Türme von Hanoi,
+    Mergesort, "Map, Gitter und Records".
 
 GEPRÜFT
 [x] JDK 21 unter Linux: echter BFS-/DFS-Lauf, Codeänderung, gerichteter
@@ -60,6 +80,11 @@ GEPRÜFT
 [x] Zwei neue Abnahmefälle (eigenes Paket codeatlas.lesson, JVM-Hinweis auf
     stderr). Gegen den alten Code scheitern sie nachweislich: 1 statt 27
     Schritte, Hinweiszeile in der Ausgabe. java Build.java --check besteht.
+[x] StructuresCheck (neu, in Build.java --check): alle neuen Beispiele mit
+    Ausgabe und Zuständen, Baum-/Listenknoten und Verweise, statische Wurzel,
+    Enum-Feld, HashMap/LinkedHashMap/TreeSet/ArrayDeque/StringBuilder mit
+    Umlauten/boolean-Gitter, Aufrufbäume (Fibonacci 9, Hanoi 7, Mergesort 7
+    Aufrufe), Rücksprung-Ereignis, Strukturansicht (Baum, Liste, Map, Gitter).
 
 GRENZEN DIESER VERSION
 - Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
@@ -80,8 +105,10 @@ OFFEN
     origin: https://github.com/BeiMirLaeufts/CodeAtlas.git
 [ ] Native macOS- und Windows-Pakete mit gebündeltem JDK sowie echte
     Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
-[ ] Baumvisualisierung und Rekursion mit frei zugeordneten Feldern.
-[ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
+[ ] Rückgabewerte im Aufrufbaum (heute nur Rücksprung, ohne Wert), Bäume
+    mit Kind-Array (Node[] children), ConcurrentHashMap/Map.of/EnumMap.
+[ ] Grafische Prüfung der neuen Ansichten auf einem echten Bildschirm
+    (bisher Bilddatei im Headless-Lauf angesehen).
 [ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
     Graph-Editor mit direkter Knoten- und Kantenbearbeitung.
 [ ] SQLite-Bereich mit Tabellen und nachvollziehbaren Zwischenergebnissen.
@@ -96,3 +123,6 @@ OFFEN
              Sammlungen, JVM-Hinweise gefiltert, Schrittfilter präzisiert).
              Ein Test zeigte: Auf Rechnern mit gesetztem JAVA_TOOL_OPTIONS
              schlug java Build.java --check bisher fehl.
+07.12.2026 – Datenstrukturen und Rekursion: Maps, Gitter, Records, Text,
+             PriorityQueue, Objektverweise, Baum-/Listenerkennung, Aufrufbaum
+             mit Rücksprung, zehn neue Beispiele, StructuresCheck.

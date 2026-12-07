@@ -235,7 +235,7 @@ final class Workbench extends JPanel {
         editor.source(example.source());
         saved = editor.source();
         file.setText(fileName);
-        if (example == Examples.ARRAY) views.setSelectedIndex(1);
+        if (example != Examples.BFS && example != Examples.DFS) views.setSelectedIndex(1);
         else views.setSelectedIndex(0);
         inspector.setSelectedIndex(0);
         invalidateRun("Beispiel geladen");
@@ -319,7 +319,7 @@ final class Workbench extends JPanel {
                 : "Zuletzt " + current.graph().from() + " → " + current.graph().to()
                 + "  ·  " + current.graph().readCount() + " Zugriffe";
         graphRead.setText(read);
-        structures.show(current);
+        structures.show(current, previous, result.steps(), index);
         table.show(current, previous);
         calls.setText(current == null ? "Methodenaufrufe der geöffneten Java-Datei."
                 : String.join("\n", current.callStack()));
