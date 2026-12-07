@@ -439,3 +439,17 @@ OFFEN
              - Theorie-Tab: Komplexitätsklassen-Checkboxen haben feste
                Pastellfarben (im hellen Design kontrastarm); SQL/Theorie-
                Layout liegt beim anderen Agenten.
+07.12.2026 – Geführter Rundgang: Beim ersten Start erscheint nach kurzer Verzögerung
+             ein Overlay mit Spotlight und Sprechblasen-Karte (10 Schritte:
+             Willkommen, Editor, Code ausführen, Zeitleiste, Zustand, Probleme/
+             Ausgabe/Eingabe, Projekt/Ansicht, SQL, Theorie, Schule/Hilfe). Bedienung
+             mit Weiter/Zurück/Überspringen, Pfeilen, Enter, Esc; wechselt für SQL
+             und Theorie den Tab und stellt am Ende „Java“ ein. Erststart-Marker:
+             ~/.codeatlas/tour-done (user.home; Schreibfehler werden ignoriert).
+             Neuer Knopf „Hilfe ▾“ (Rundgang starten, Tastenkürzel, Über CodeAtlas;
+             Version als Konstante in AppInfo). Dateien: ui/Tour.java, HelpMenu.java,
+             AppInfo.java; Einhängepunkte in Main (autoStart) und Workbench (Knopf).
+             Abschaltbar mit -Dcodeatlas.tour=off (setzt Build.java für alle Checks).
+             Test: checks/TourCheck.java (Screenshots: Argument = Zielordner).
+             OFFEN: Kein „Probier es aus“-Knopf (Rundgang führt nichts selbst aus);
+             SQL-/Theorie-Schritt leuchten nur den Tab-Reiter aus, nicht den Inhalt.

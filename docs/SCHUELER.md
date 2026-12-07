@@ -17,6 +17,13 @@ Du kannst auch **rückwärts** gehen.
    - die **Variablen** rechts (zum Beispiel `queue` und `visited`). Im Reiter **Ausgabe** steht, was `System.out.println` schreibt.
 5. Verändere den Code und führe ihn neu aus. Die alte Aufzeichnung verschwindet, sobald du etwas änderst.
 
+## Rundgang
+
+Beim ersten Start zeigt dir ein kurzer **Rundgang** die wichtigsten Stellen von CodeAtlas: Editor, „Code ausführen“,
+Zeitleiste, Zustand, Fehlerhilfe, SQL, Theoretische Informatik und den Schulmodus. Mit **Weiter** und **Zurück** (oder
+den Pfeiltasten und Enter) gehst du durch die Schritte, mit **Überspringen** (oder Esc) beendest du ihn. Du kannst
+ihn jederzeit wieder starten über **Hilfe ▾ → Rundgang starten**. Dort findest du auch alle Tastenkürzel.
+
 ## Eigenen Graphen testen
 
 Klicke **Testgraph**, trage Knoten, Kanten und den Startknoten ein und wähle gerichtet oder ungerichtet.
