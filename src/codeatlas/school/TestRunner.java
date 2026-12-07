@@ -228,6 +228,12 @@ public final class TestRunner {
         try {
             if (test.kind() == TestSpec.Kind.AUFRUF) inThread.join(); // nichts zu lesen, Strom schließt sofort
             timedOut = !process.waitFor(test.timeLimitMs(), TimeUnit.MILLISECONDS);
+            // Erst die Ausgabe zu Ende lesen lassen: destroyForcibly() schließt die Ströme des Prozesses, und
+            // ein noch nicht gelesener Rest ginge verloren (unter Last fehlte so die ganze Ausgabe).
+            if (!timedOut) {
+                outThread.join(2000);
+                errThread.join(2000);
+            }
         } catch (InterruptedException exception) {
             timedOut = true;
             Thread.currentThread().interrupt();
