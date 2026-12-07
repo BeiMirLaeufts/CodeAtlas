@@ -453,3 +453,10 @@ OFFEN
              Test: checks/TourCheck.java (Screenshots: Argument = Zielordner).
              OFFEN: Kein „Probier es aus“-Knopf (Rundgang führt nichts selbst aus);
              SQL-/Theorie-Schritt leuchten nur den Tab-Reiter aus, nicht den Inhalt.
+
+Leistung (Messung, 4 Kerne, headless)
+- Aufzeichnung: Felder je Objekt in einer JDWP-Anfrage, unveraenderliche Werte (Boxed/Enum) gecacht,
+  gleiche Variablen/Frames/Heap-Objekte ueber Schritte geteilt. Anfragen je Schritt (BFS) 16 -> 7, Verkettete-Liste-Stresstest
+  46 -> 23; 3000-Schritte-Stresstest 34 s -> ca. 31 s (Rest: Antwortzeit der Ziel-JVM je Objekt); Beispiele 16,9 s -> 15,3 s.
+- Start (Theme+Workbench+Layout) ca. 240 ms, Schrittwechsel inkl. Vollzeichnen ca. 5 ms: kein Handlungsbedarf.
+- checks/PerfCheck.java sichert Schwellen (600 Schritte < 60 s, Start < 5 s, Schrittwechsel < 50 ms).

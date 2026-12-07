@@ -47,6 +47,8 @@ final class SnapshotReader {
     private final Map<Long, HeapObject> heap = new LinkedHashMap<>();
     /** Alle Instanzfelder der Objekte, die in diesem Schritt schon gelesen wurden (die JVM steht still). */
     private final Map<Long, Map<com.sun.jdi.Field, Value>> readFields = new java.util.HashMap<>();
+    /** Hält die Objektverweise fest, damit JDI ihre Nummern in der Ziel-JVM nicht ständig freigibt und neu vergibt. */
+    private final Map<Long, ObjectReference> pinned = new java.util.HashMap<>();
     private final Map<ReferenceType, List<com.sun.jdi.Field>> instanceFieldCache = new java.util.HashMap<>();
     private final Map<ReferenceType, List<com.sun.jdi.Field>> staticFieldCache = new java.util.HashMap<>();
     /** Unveränderliche Anzeigetexte (Boxed-Werte, Enum-Namen) pro Objektnummer; Nummern werden nie neu vergeben. */
@@ -678,6 +680,7 @@ final class SnapshotReader {
         var values = readFields.get(object.uniqueID());
         if (values == null) {
             values = object.getValues(instanceFields(type));
+            pinned.put(object.uniqueID(), object);
             readFields.put(object.uniqueID(), values);
         }
         return values;
