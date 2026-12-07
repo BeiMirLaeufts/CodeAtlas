@@ -1,5 +1,5 @@
 CODEATLAS – PROJEKTSTATUS
-Version: 0.2.0 (lokaler Prototyp)
+Version: 0.3.0 (lokaler Prototyp)
 Stand: 07.12.2026
 Format: [x] fertig / geprüft · [~] in Arbeit · [ ] offen
 

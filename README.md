@@ -4,7 +4,7 @@ CodeAtlas ist ein Lernwerkzeug für den Informatikunterricht. Es führt echte Ja
 in einer synchronisierten Ansicht: Quellcode, Datenstruktur (zum Beispiel ein Graph), Variablen und Zeitleiste.
 Schülerinnen und Schüler können jeden Schritt vor und zurück nachvollziehen, statt nur das Endergebnis zu sehen.
 
-Aktueller Stand: Version 0.2.0 (Prototyp). Das Fenster hat drei Bereiche: **Java** (Programme Schritt für Schritt
+Aktueller Stand: Version 0.3.0 (Prototyp). Das Fenster hat drei Bereiche: **Java** (Programme Schritt für Schritt
 nachvollziehen), **SQL** (Abfragen Stufe für Stufe) und **Theoretische Informatik** (Automaten, Grammatiken,
 Turingmaschinen, Komplexität). Dazu kommt der **Schulmodus** für Lehrkräfte und Schüler. Details stehen in
 [PROJEKTSTATUS.txt](PROJEKTSTATUS.txt).
@@ -36,33 +36,48 @@ kontextfreie Grammatiken (Ableitungsbaum, CYK), Turingmaschinen, Komplexität; A
 **Schulmodus**: Lehrkräfte erstellen Aufgaben mit automatischen Tests (auch versteckten), werten Abgaben der Klasse aus und
 geben Rückmeldungen zurück; Schüler laden Aufgaben, testen und geben ab (zunächst über Dateien, ohne Internet)
 
-## Installation
+## Installation und Start von GitHub
 
-### Variante A: Fertiges Paket (empfohlen, ohne Java-Installation)
+Alle fertigen Dateien stehen auf der Seite **Releases** des GitHub-Repositories
+(<https://github.com/BeiMirLaeufts/CodeAtlas/releases>, rechts auf der Startseite unter „Releases“, dort die neueste Version).
+Wähle unter „Assets“ die passende Datei:
 
-Die Pakete enthalten ein eigenes Java und müssen nichts weiter installieren. Sie stehen unter
-„Releases“ im GitHub-Repository bereit:
-
-| System | Datei |
+| Dein Rechner | Datei |
 | --- | --- |
-| macOS (Apple Silicon: M1 bis M4) | `CodeAtlas-<Version>-macos-arm64.dmg` |
-| macOS (Intel) | `CodeAtlas-<Version>-macos-x64.dmg` |
-| Windows 10/11 | `CodeAtlas-<Version>-windows-x64.msi` |
+| Mac mit Apple-Chip (M1, M2, M3, M4 …) | `CodeAtlas-<Version>-macos-apple-silicon.zip` |
+| Mac mit Intel-Prozessor | `CodeAtlas-<Version>-macos-intel.zip` |
+| Windows, Linux oder Mac mit eigenem Java 21 | `CodeAtlas-<Version>.jar` |
 
-Hinweis: Die Pakete sind derzeit **nicht signiert**.
-- macOS: Beim ersten Start Rechtsklick auf CodeAtlas, „Öffnen“ wählen und bestätigen.
-- Windows: In der SmartScreen-Meldung „Weitere Informationen“, dann „Trotzdem ausführen“.
+Welcher Mac? Apfel-Menü → „Über diesen Mac“ → „Chip“ bzw. „Prozessor“.
 
-### Variante B: Mit eigenem JDK
+### Mac (kein Java nötig)
 
-Voraussetzung: ein **vollständiges JDK 21** (nicht nur eine JRE), z. B. Temurin 21 von <https://adoptium.net>.
+1. ZIP-Datei laden, per Doppelklick entpacken. Es entsteht `CodeAtlas.app`; zieh sie in „Programme“.
+2. **Beim ersten Start**: Rechtsklick auf `CodeAtlas.app` → „Öffnen“ → im Warnfenster nochmal „Öffnen“. (macOS warnt, weil die App
+   nicht von Apple notarisiert ist. Danach startet sie normal per Doppelklick.)
+3. Zeigt macOS „… ist beschädigt“: Terminal öffnen und `xattr -cr /Applications/CodeAtlas.app` eingeben, dann Schritt 2 wiederholen.
+   Auf neueren macOS-Versionen hilft sonst „Systemeinstellungen → Datenschutz & Sicherheit → Trotzdem öffnen“.
+4. Beim ersten Start führt ein kurzer Rundgang durch die App (später über „Hilfe ▾ → Rundgang starten“).
+
+### Windows, Linux oder Mac mit eigenem Java
+
+Voraussetzung ist ein **vollständiges JDK 21** (nicht nur eine JRE), z. B. Temurin 21 von <https://adoptium.net>.
+Datei `CodeAtlas-<Version>.jar` laden und im Terminal im Download-Ordner starten:
+
+```
+java -jar CodeAtlas-<Version>.jar
+```
+
+### Aus dem Quellcode
 
 ```
 java Build.java          # baut build/CodeAtlas.jar
+java -jar build/CodeAtlas.jar
 ```
 
-Starten per Doppelklick auf `Start-CodeAtlas.command` (macOS) bzw. `Start-CodeAtlas.cmd` (Windows) oder mit
-`java -jar build/CodeAtlas.jar`. Die Starter prüfen Java-Version und Vollständigkeit des JDK und melden Probleme auf Deutsch.
+Alternativ per Doppelklick auf `Start-CodeAtlas.command` (macOS) bzw. `Start-CodeAtlas.cmd` (Windows). Die Starter prüfen
+Java-Version und Vollständigkeit des JDK und melden Probleme auf Deutsch. Installer (`.dmg`, `.msi`) baut der Workflow
+`.github/workflows/release.yml`; sie sind ungetestet und nicht signiert.
 
 ## Schnellstart
 

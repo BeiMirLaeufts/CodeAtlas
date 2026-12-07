@@ -21,7 +21,7 @@ JDK_TAG="${JDK_TAG:-jdk-21.0.9+10}"
 JDK_FILE="${JDK_TAG#jdk-}"; JDK_FILE="${JDK_FILE/+/_}"
 JDK_URL="https://github.com/adoptium/temurin21-binaries/releases/download/${JDK_TAG}/OpenJDK21U-jdk_${ARCH}_mac_hotspot_${JDK_FILE}.tar.gz"
 VERSION="${APP_VERSION:-$(sed -n 's/^Version: *\([0-9][0-9.]*\).*/\1/p' "$(dirname "$0")/../PROJEKTSTATUS.txt" | head -1)}"
-VERSION="${VERSION:-0.2.0}"
+VERSION="${VERSION:-0.3.0}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JAR="$ROOT/build/CodeAtlas.jar"

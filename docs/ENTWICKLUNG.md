@@ -37,8 +37,8 @@ echtes `bin/java` besitzen. `packaging/build-installer.java` baut es daher selbs
 
 ```
 java packaging/build-installer.java --selftest                 # app-image im Ordner dist/ (jedes System)
-java packaging/build-installer.java --type dmg --version 0.2.0  # nur macOS
-java packaging/build-installer.java --type msi --version 0.2.0  # nur Windows, WiX Toolset 3.x nötig
+java packaging/build-installer.java --type dmg --version 0.3.0  # nur macOS
+java packaging/build-installer.java --type msi --version 0.3.0  # nur Windows, WiX Toolset 3.x nötig
 ```
 
 `--selftest` prüft, dass das Runtime-Image die benötigten Module enthält. Auf macOS wird eine Hauptversion 0 als 1.x verpackt
