@@ -25,6 +25,12 @@ final class SnapshotReader {
 
     Step capture(ThreadReference thread, VirtualMachine vm, String fileName)
             throws AbsentInformationException, IncompatibleThreadStateException {
+        return capture(thread, vm, java.util.Set.of(fileName));
+    }
+
+    /** sourceNames: einfache Dateinamen aller Projektdateien (mehrere bei Mehrdatei-Projekten). */
+    Step capture(ThreadReference thread, VirtualMachine vm, java.util.Set<String> sourceNames)
+            throws AbsentInformationException, IncompatibleThreadStateException {
         List<StackFrame> frames = thread.frames();
         StackFrame frame = frames.getFirst();
         var locals = new ArrayList<Variable>();
@@ -40,8 +46,10 @@ final class SnapshotReader {
         var callStack = new ArrayList<String>();
         for (StackFrame entry : frames) {
             try {
-                if (entry.location().sourceName().equals(fileName)) {
-                    callStack.add(entry.location().method().name() + "() · Z. " + entry.location().lineNumber());
+                if (sourceNames.contains(entry.location().sourceName())) {
+                    String owner = sourceNames.size() > 1
+                            ? entry.location().declaringType().name().replaceAll("^.*\\.", "") + "." : "";
+                    callStack.add(owner + entry.location().method().name() + "() · Z. " + entry.location().lineNumber());
                 }
             } catch (AbsentInformationException ignored) {
                 // A library or JVM frame has no source associated with the lesson.
