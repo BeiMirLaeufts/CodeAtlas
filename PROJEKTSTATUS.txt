@@ -25,6 +25,7 @@ src/codeatlas/model/   Testdaten und unveränderliche Zustände
 src/codeatlas/lesson/  Graph-API und Java-Beispiele für BFS, DFS und Arrays
 src/codeatlas/trace/   Java-Kompilierung, JDI und Momentaufnahmen
 src/codeatlas/ui/      Desktop-Oberfläche, Graph und Strukturansichten
+src/codeatlas/school/  Schulmodus: Rollen, Aufgaben, Tests, Abgaben, Backend
 checks/                Abnahmetests für Aufzeichnung und Oberfläche
 Build.java             JAR bauen (java Build.java) oder bauen und prüfen
                        (java Build.java --check, Ergebnis in build/)
@@ -61,6 +62,50 @@ GEPRÜFT
     stderr). Gegen den alten Code scheitern sie nachweislich: 1 statt 27
     Schritte, Hinweiszeile in der Ausgabe. java Build.java --check besteht.
 
+SCHULMODUS (Paket codeatlas.school, Schaltfläche „Schule“ in der Werkzeugleiste)
+Stand: vollständig offline/dateibasiert. Seitenpanel rechts im Hauptfenster.
+[x] Profil: Rolle (Lehrkraft / Schülerin, Schüler) und Name, gespeichert in
+    ~/.codeatlas/profile.properties; „Rolle wechseln“ im Panel. Ohne Profil
+    erscheint die Auswahl beim ersten Öffnen des Panels.
+[x] Lehrkraft: Aufgabe erstellen und bearbeiten (Titel, Beschreibung, Startcode,
+    Dateiname, Frist, Hinweise), Tests definieren (Eingabe -> erwartete Ausgabe;
+    Methodenaufruf als Java-Ausdruck -> erwarteter Wert; beliebig viele, je Test
+    Zeitlimit), Aufgabenpaket .catask exportieren (ZIP), „Tests mit Editor-Code
+    prüfen“ als Probelauf mit der Musterlösung.
+[x] Lehrkraft: Abgaben einer Klasse importieren (einzelne .casub, Ordner oder
+    Klassen-ZIP mit vielen .casub), „Alle auswerten“, Übersicht je Schüler
+    (Tests x/y, Kompilierfehler, Note), Code im Editor ansehen, Note und
+    Kommentar speichern, Rückgabe als .caback exportieren (je Schüler eine
+    Rückmeldung plus uebersicht.csv).
+[x] Schüler: Aufgabenpaket importieren, Beschreibung und Hinweise im Panel,
+    „Startcode laden“, „Tests ausführen“ mit verständlicher Erklärung (erste
+    Abweichung, Fehlertext, Zeitlimit, Kompilierfehler mit Zeilennummer),
+    Abgabe als .casub exportieren, Rückmeldung (.caback) importieren.
+[x] Austauschbare Ablage: Schnittstelle SchoolBackend; LocalFolderBackend
+    speichert unter ~/.codeatlas/school/ (tasks/, submissions/, feedback/).
+    Alle Dateien sind Textdateien im Properties-Format bzw. ZIPs.
+[x] Sicherheit (TestRunner/SandboxLauncher): jeder Test läuft in einem frischen
+    Java-Prozess mit leerem Arbeitsordner (wird danach gelöscht), ohne
+    Umgebungsvariablen, mit -Xmx128m, Zeitlimit je Test (harter Abbruch inkl.
+    Kindprozessen), Ausgabelimit 64 KB (dann Abbruch) und einem Java-
+    SecurityManager: Lesen nur in Arbeitsordner, Klassenpfad und JDK; Schreiben
+    nur im Arbeitsordner; kein Netzwerk, keine Fremdprozesse, keine nativen
+    Bibliotheken, keine Umgebungsvariablen, kein Entfernen des Managers, kein
+    setAccessible aus Schülercode, keine symbolischen Links.
+    GRENZEN (ehrlich): Der SecurityManager ist in JDK 17+ „deprecated for
+    removal“ und wird in neueren JDKs (ab 24) nicht mehr aktiviert; dann läuft
+    der Test ohne Dateischutz weiter, die Oberfläche zeigt einen Hinweis. Er
+    schützt vor Versehen und naiven Versuchen, ist aber keine Sicherheitsgrenze
+    gegen gezielte Angriffe (Lücken in der JVM, Reflection über JDK-Wege,
+    Ausreizen von CPU ohne Zeitüberschreitung innerhalb des Limits). Prozesse
+    laufen mit den Rechten des Nutzers; Speicher und Zeit sind begrenzt,
+    Plattenplatz im Arbeitsordner und CPU-Kerne nicht. Für unbekannten Code
+    (z. B. Fremdabgaben aus dem Internet) gehört der Lauf in einen Container
+    oder eine VM. Das Zeitlimit umfasst den JVM-Start (ca. 0,3-0,5 s).
+    Der Trace-/Debug-Lauf (Code ausführen) hat diesen Schutz weiterhin nicht.
+    Tests nehmen Standardpaket oder eigenes Paket an; Aufgaben mit genau einer
+    Java-Datei.
+
 GRENZEN DIESER VERSION
 - Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
   aus codeatlas.lesson. Für eigene Graphklassen hilft die Variablenansicht,
@@ -85,7 +130,14 @@ OFFEN
 [ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
     Graph-Editor mit direkter Knoten- und Kantenbearbeitung.
 [ ] SQLite-Bereich mit Tabellen und nachvollziehbaren Zwischenergebnissen.
-[ ] Schulmodus: GitHub-Anmeldung, Rollen, Aufgaben und Abgaben.
+[ ] Schulmodus, GitHub-Anbindung: Anmeldung (OAuth Device Flow oder
+    Personal Access Token) und ein GitHubBackend hinter SchoolBackend. Vorschlag:
+    ein Repository je Klasse mit tasks/, submissions/AUFGABE/, feedback/AUFGABE/
+    (gleiche .properties-Dateien wie LocalFolderBackend). Schüler legen ihre
+    Abgabe über die Contents-API oder einen Pull Request ab, die Lehrkraft liest
+    sie per API. Nicht testbar ohne GitHub-Zugang, daher bisher nicht gebaut.
+[ ] Schulmodus: Profilauswahl beim App-Start (bisher beim ersten Klick auf
+    „Schule“), Benotungsschema, Plagiatsvergleich, mehrere Dateien je Aufgabe.
 
 ÄNDERUNGSVERLAUF
 02.12.2026 – Name CodeAtlas und Projektstruktur angelegt.
@@ -96,3 +148,5 @@ OFFEN
              Sammlungen, JVM-Hinweise gefiltert, Schrittfilter präzisiert).
              Ein Test zeigte: Auf Rechnern mit gesetztem JAVA_TOOL_OPTIONS
              schlug java Build.java --check bisher fehl.
+07.12.2026 – Schulmodus offline umgesetzt (Rollen, Aufgaben, Tests, Abgaben,
+             Rückgabe, lokales Backend, Prozess-Sandbox) und in --check geprüft.
