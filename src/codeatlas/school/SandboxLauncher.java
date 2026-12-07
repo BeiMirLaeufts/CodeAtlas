@@ -12,12 +12,17 @@ import java.security.Permission;
 import java.security.SecurityPermission;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.PropertyPermission;
 
 /**
  * Startet ein Schülerprogramm in einem eigenen Prozess mit einem Java-SecurityManager.
  * Der SecurityManager ist seit JDK 17 als "deprecated for removal" markiert, funktioniert in JDK 21 aber noch
  * (Start mit -Djava.security.manager=allow). Er schützt vor Versehen und naiven Versuchen, nicht vor gezielten
  * Angriffen. Ausführliche Grenzen: siehe PROJEKTSTATUS.txt, Abschnitt Schulmodus.
+ *
+ * Reihenfolge: Erst wird der Wächter installiert, dann erst die Schülerklasse initialisiert (static-Blöcke!).
+ * Ab JDK 24 lässt sich der SecurityManager gar nicht mehr aktivieren; dann läuft das Programm ohne Schutz und
+ * meldet {@link #NO_SANDBOX_MARKER}.
  *
  * Aufruf: java -Dcodeatlas.work=ARBEITSORDNER -Dcodeatlas.classes=KLASSENORDNER ... SandboxLauncher HAUPTKLASSE
  */
@@ -29,13 +34,16 @@ public final class SandboxLauncher {
 
     @SuppressWarnings("removal")
     public static void main(String[] args) throws Throwable {
-        Class<?> target = Class.forName(args[0], true, ClassLoader.getSystemClassLoader());
-        Method main = target.getMethod("main", String[].class);
+        // Reihenfolge ist sicherheitsrelevant: Erst den Wächter installieren, dann die Schülerklasse initialisieren.
+        // Sonst liefen static-Initialisierer (und alles, was sie starten) noch ohne SecurityManager.
         try {
             System.setSecurityManager(new Guard());
         } catch (Throwable unavailable) {
             System.err.println(NO_SANDBOX_MARKER);
         }
+        Class<?> target = Class.forName(args[0], false, ClassLoader.getSystemClassLoader());
+        Method main = target.getMethod("main", String[].class);
+        Class.forName(args[0], true, ClassLoader.getSystemClassLoader());
         try {
             main.invoke(null, (Object) new String[0]);
         } catch (InvocationTargetException exception) {
@@ -97,10 +105,34 @@ public final class SandboxLauncher {
             }).orElse(false));
         }
 
+        /** Liegt irgendwo auf dem Stapel Schülercode? (Anders als {@link #calledDirectlyByStudent()}: ganzer Stapel.) */
+        private boolean studentOnStack() {
+            return walker.walk(frames -> frames.anyMatch(frame -> {
+                Class<?> type = frame.getDeclaringClass();
+                return type.getClassLoader() == appLoader && !type.getName().startsWith("codeatlas.school.");
+            }));
+        }
+
+        /** System.getProperties() und System.setProperties() prüfen dieselbe Berechtigung "*"; nur Letzteres sperren. */
+        private boolean inSetProperties() {
+            return walker.walk(frames -> frames.anyMatch(frame -> frame.getClassName().equals("java.lang.System")
+                    && frame.getMethodName().equals("setProperties")));
+        }
+
         @Override
         public void checkPermission(Permission permission) {
             String name = permission.getName();
-            if (permission instanceof FilePermission file) {
+            if (permission instanceof PropertyPermission) {
+                // Lesen ist erlaubt; Schreiben nur für Sprach-Einstellungen (Locale.setDefault), sonst könnte
+                // Schülercode z. B. java.io.tmpdir oder user.dir verbiegen.
+                if (permission.getActions().contains("write") && !name.startsWith("user.language")
+                        && !name.startsWith("user.country") && !name.startsWith("user.region")
+                        && !name.startsWith("user.script") && !name.startsWith("user.variant")
+                        && !name.startsWith("user.extensions") && studentOnStack()
+                        && (!name.equals("*") || inSetProperties())) {
+                    deny("Das Ändern von System-Eigenschaften (" + name + ")");
+                }
+            } else if (permission instanceof FilePermission file) {
                 checkFile(file);
             } else if (permission instanceof SocketPermission) {
                 deny("Netzwerkzugriff");

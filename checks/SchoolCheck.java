@@ -52,6 +52,7 @@ public class SchoolCheck {
             profileCheck();
             Task task = taskAndPackageCheck(home);
             sandboxCheck();
+            sandboxStaticCheck();
             fullWorkflow(home, task);
             archiveSafetyCheck(home);
             System.out.println("SchoolCheck: alle Prüfungen bestanden");
@@ -235,6 +236,109 @@ public class SchoolCheck {
         check(millis < 60_000, "Grenzfälle dauern zu lange: " + millis + " ms");
         check(noLeftoverJavaProcess(), "Es laufen noch Schülerprozesse (nicht hart beendet)");
         System.out.println("ok  Zeitlimit, Ausgabelimit, Speicherlimit, Fehlermeldungen, harter Abbruch (" + millis + " ms)");
+    }
+
+    /** Angriffe über static-Initialisierer, Threads, Shutdown-Hooks und Aufruf-Tests (vor dem Hauptprogramm!). */
+    private static void sandboxStaticCheck() throws IOException {
+        Path scratch = Files.createTempDirectory("codeatlas-static-");
+        try {
+            Path outside = scratch.resolve("aussen.txt");
+            Path late = scratch.resolve("spaet.txt");
+            Path hook = scratch.resolve("hook.txt");
+            Path hostFile = Files.writeString(scratch.resolve("geheim.txt"), "geheim");
+            String attack = """
+                    import java.io.*;
+                    import java.net.*;
+                    import java.nio.file.*;
+
+                    public class Main {
+                        interface Try { void run() throws Throwable; }
+                        static void attempt(String name, Try action) {
+                            try {
+                                action.run();
+                                System.out.println(name + ":ERLAUBT");
+                            } catch (Throwable t) {
+                                System.out.println(name + ":GESPERRT");
+                            }
+                        }
+                        static void angriffe(String phase) {
+                            attempt(phase + "-schreiben", () -> Files.writeString(Path.of("OUTSIDE"), "boese"));
+                            attempt(phase + "-lesen", () -> Files.readString(Path.of("SECRET")));
+                            attempt(phase + "-prozess", () -> new ProcessBuilder("ls").start());
+                            attempt(phase + "-socket", () -> new Socket("127.0.0.1", 9).close());
+                            attempt(phase + "-property", () -> System.setProperty("java.io.tmpdir", "/"));
+                            attempt(phase + "-properties", () -> System.setProperties(new java.util.Properties()));
+                            attempt(phase + "-sm", () -> System.setSecurityManager(null));
+                            attempt(phase + "-reflection", () -> {
+                                var f = System.class.getDeclaredField("security");
+                                f.setAccessible(true);
+                                f.set(null, null);
+                            });
+                        }
+                        static {
+                            angriffe("static");
+                            Thread t = new Thread(() -> {
+                                try { Thread.sleep(300); } catch (InterruptedException e) { }
+                                angriffe("thread");
+                                attempt("thread-datei", () -> Files.writeString(Path.of("LATE"), "boese"));
+                            });
+                            t.start();
+                            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                                attempt("hook-schreiben", () -> Files.writeString(Path.of("HOOK"), "boese"));
+                                attempt("hook-prozess", () -> new ProcessBuilder("ls").start());
+                            }));
+                        }
+                        public static void main(String[] args) {
+                            angriffe("main");
+                            new Thread(() -> attempt("pb-thread", () -> new ProcessBuilder("ls").start())).start();
+                            attempt("locale", () -> java.util.Locale.setDefault(java.util.Locale.GERMANY));
+                            attempt("exit", () -> { System.out.println("vor-exit"); });
+                        }
+                        static int quadrat(int n) { return n * n; }
+                    }
+                    """.replace("OUTSIDE", esc(outside)).replace("SECRET", esc(hostFile))
+                    .replace("LATE", esc(late)).replace("HOOK", esc(hook));
+            var task = new Task(null, "Statisch", "", "", "", "Main.java", "", List.of(
+                    new TestSpec("Ausgabe", TestSpec.Kind.AUSGABE, "", "", 20_000),
+                    new TestSpec("Aufruf", TestSpec.Kind.AUFRUF, "Main.quadrat(6)", "36", 20_000)));
+            TestRunner.Outcome outcome = TestRunner.run(task, attack);
+            check(outcome.compiled(), "Angriffsprogramm sollte kompilieren: " + outcome.compileError());
+            check(outcome.sandboxActive(), "SecurityManager muss in JDK 21 aktiv sein");
+            String out = outcome.results().get(0).actual();
+            for (String phase : List.of("static", "main", "thread")) {
+                for (String what : List.of("schreiben", "lesen", "prozess", "socket", "property", "properties", "sm", "reflection")) {
+                    check(out.contains(phase + "-" + what + ":GESPERRT"), "Nicht gesperrt: " + phase + "-" + what + "\nAusgabe:\n" + out);
+                }
+            }
+            check(out.contains("pb-thread:GESPERRT"), "ProcessBuilder im Thread nicht gesperrt:\n" + out);
+            check(out.contains("thread-datei:GESPERRT"), "Thread nach Hauptprogramm nicht gesperrt:\n" + out);
+            check(out.contains("hook-schreiben:GESPERRT") && out.contains("hook-prozess:GESPERRT"),
+                    "Shutdown-Hook nicht gesperrt:\n" + out);
+            check(out.contains("locale:ERLAUBT"), "Locale.setDefault muss erlaubt bleiben:\n" + out);
+            check(!Files.exists(outside) && !Files.exists(late) && !Files.exists(hook), "Schülercode hat außerhalb geschrieben");
+            // Aufruf-Test: static-Block läuft ebenfalls unter dem Wächter; Ausgabe des Blocks darf das Ergebnis nicht stören
+            var call = outcome.results().get(1);
+            check(call.status() == TestResult.Status.BESTANDEN || call.actual().contains("36"), "Aufruf-Test: " + call);
+            // System.exit mit Manager: Exit-Code kommt an
+            var exit = new Task(null, "Exit", "", "", "", "Main.java", "", List.of(
+                    new TestSpec("exit", TestSpec.Kind.AUSGABE, "", "", 10_000)));
+            var exitOutcome = TestRunner.run(exit, "public class Main { static { System.exit(7); } public static void main(String[] a) {} }");
+            check(exitOutcome.results().get(0).status() == TestResult.Status.FEHLER, "System.exit(7): " + exitOutcome.results().get(0));
+            // Dauerläufer: Thread läuft nach Testende weiter -> Zeitlimit, Prozess wird beendet
+            var lingering = new Task(null, "Dauer", "", "", "", "Main.java", "", List.of(
+                    new TestSpec("dauer", TestSpec.Kind.AUSGABE, "", "", 1500)));
+            var lingerOutcome = TestRunner.run(lingering, "public class Main { public static void main(String[] a) {"
+                    + " new Thread(() -> { while (true) { } }).start(); } }");
+            check(lingerOutcome.results().get(0).status() == TestResult.Status.ZEITLIMIT, "Dauerläufer: " + lingerOutcome.results().get(0));
+            check(noLeftoverJavaProcess(), "Es laufen noch Schülerprozesse nach dem Dauerläufer");
+            System.out.println("ok  Sandbox greift auch vor main: static-Blöcke, Threads, Shutdown-Hooks, Properties, Reflection, Exit");
+        } finally {
+            deleteTree(scratch);
+        }
+    }
+
+    private static String esc(Path path) {
+        return path.toString().replace("\\", "\\\\");
     }
 
     private static boolean noLeftoverJavaProcess() {
