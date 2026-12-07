@@ -5,20 +5,17 @@ import codeatlas.model.GraphSpec;
 import codeatlas.model.Trace;
 import codeatlas.model.Trace.Step;
 import codeatlas.model.Trace.Variable;
+import codeatlas.trace.RunRequest;
 import codeatlas.trace.TraceRunner;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
@@ -33,11 +30,14 @@ final class Workbench extends JPanel {
     private final JButton examples = Theme.button("Beispiele ▾", false);
     private final JButton open = Theme.button("Öffnen", false);
     private final JButton save = Theme.button("Speichern", false);
+    private final JButton projectMenu = Theme.button("Projekt ▾", false);
+    private final JButton viewMenu = Theme.button("Ansicht ▾", false);
     private final JButton editGraph = Theme.button("Testgraph", false);
     private final JButton run = Theme.button("Code ausführen", true);
     private final JButton back = Theme.button("Zurück", false);
     private final JButton play = Theme.button("Abspielen", false);
     private final JButton next = Theme.button("Weiter", true);
+    private final JButton breakpoint = Theme.button("Haltepunkt ▸", false);
     private final JSlider slider = new JSlider(0, 0, 0);
     private final GraphCanvas graphCanvas = new GraphCanvas();
     private final StructuresPane structures = new StructuresPane();
@@ -46,14 +46,15 @@ final class Workbench extends JPanel {
     private final JTextArea console = textArea();
     private final JTextArea calls = textArea();
     private final VariablesTable table = new VariablesTable();
-    private final CodeEditor editor = new CodeEditor(this::sourceChanged);
+    private final JTextArea input = inputArea();
+    private final ProjectPane project = new ProjectPane(this::sourceChanged, this::projectChanged, this::breakpointsChanged);
+    private final ProblemsPane problems = new ProblemsPane((file, line) -> project.goTo(file, line));
+    private final EditorMenus menus = new EditorMenus(this, this, project, this::confirmReplace, this::projectEdited);
     private final Timer player = new Timer(430, event -> stepForward());
 
     private GraphSpec graph = GraphSpec.sample();
     private Trace.Result result = new Trace.Result(List.of(), "", "");
     private TraceRunner runner;
-    private String fileName = "Main.java";
-    private String saved = "";
     private boolean changingSlider;
     private boolean warmed;
     private int index;
@@ -83,7 +84,7 @@ final class Workbench extends JPanel {
         band.add(name, BorderLayout.WEST);
         var actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
         actions.setOpaque(false);
-        for (JButton button : List.of(examples, open, save, editGraph, run)) actions.add(button);
+        for (JButton button : List.of(examples, open, save, projectMenu, viewMenu, editGraph, run)) actions.add(button);
         band.add(actions, BorderLayout.EAST);
         return band;
     }
@@ -91,7 +92,7 @@ final class Workbench extends JPanel {
     private JPanel panes() {
         JPanel code = Theme.card();
         code.add(heading("Quellcode", file), BorderLayout.NORTH);
-        code.add(editor.component());
+        code.add(project.component());
 
         JPanel visual = Theme.card();
         visual.add(heading("Visualisierung", graphInfo), BorderLayout.NORTH);
@@ -119,13 +120,15 @@ final class Workbench extends JPanel {
         state.add(heading("Zustand", variableInfo), BorderLayout.NORTH);
         inspector.addTab("Variablen", Theme.scroll(table));
         inspector.addTab("Ausgabe", Theme.scroll(console));
+        inspector.addTab("Eingabe", Theme.scroll(input));
+        inspector.addTab("Probleme", Theme.scroll(problems));
         state.add(inspector);
 
         JPanel row = new JPanel(new GridBagLayout());
         row.setOpaque(false);
-        addPane(row, code, 0, 0.43);
-        addPane(row, visual, 1, 0.34);
-        addPane(row, state, 2, 0.23);
+        addPane(row, code, 0, 0.41);
+        addPane(row, visual, 1, 0.33);
+        addPane(row, state, 2, 0.26);
         return row;
     }
 
@@ -166,7 +169,7 @@ final class Workbench extends JPanel {
         actions.setBorder(Theme.padding(7, 12, 9));
         var controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         controls.setOpaque(false);
-        for (JButton button : List.of(back, play, next)) controls.add(button);
+        for (JButton button : List.of(back, play, next, breakpoint)) controls.add(button);
         actions.add(controls, BorderLayout.WEST);
         slider.setOpaque(false);
         slider.setFocusable(true);
@@ -188,8 +191,11 @@ final class Workbench extends JPanel {
             }
             menu.show(examples, 0, examples.getHeight());
         });
-        open.addActionListener(event -> openFile());
-        save.addActionListener(event -> saveFile());
+        open.addActionListener(event -> menus.open());
+        save.addActionListener(event -> menus.save());
+        projectMenu.addActionListener(event -> menus.showProject(projectMenu));
+        viewMenu.addActionListener(event -> menus.showView(viewMenu));
+        breakpoint.addActionListener(event -> jumpToBreakpoint(true));
         editGraph.addActionListener(event -> editGraph());
         run.addActionListener(event -> {
             if (runner == null) execute();
@@ -218,23 +224,74 @@ final class Workbench extends JPanel {
                 showStep(slider.getValue());
             }
         });
-        int shortcut = GraphicsEnvironment.isHeadless()
-                ? InputEvent.CTRL_DOWN_MASK : Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
-        getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(
-                KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, shortcut), "run");
-        getActionMap().put("run", new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                run.doClick();
-            }
-        });
+        int shortcut = EditorMenus.shortcut();
+        EditorMenus.put(this, "run", KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, shortcut), run::doClick);
+        EditorMenus.put(this, "run5", KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0), run::doClick);
+        menus.install(this);
+        installPlaybackKeys();
+        back.setToolTipText("Ein Schritt zurück (Alt+←, Umschalt+F11)");
+        next.setToolTipText("Ein Schritt weiter (Alt+→, F11)");
+        breakpoint.setToolTipText("Zum nächsten Haltepunkt springen (F8). Haltepunkte setzt du mit Klick auf die Zeilennummer.");
+        slider.setToolTipText("Zeitleiste: Pfeiltasten, Pos1/Ende, Bild auf/ab");
+    }
+
+    /** Debugger-Tasten: F10 über Aufrufe, F11 in Methoden hinein, F8 Haltepunkte, Alt+Pfeile einzelne Schritte. */
+    private void installPlaybackKeys() {
+        int shift = InputEvent.SHIFT_DOWN_MASK;
+        int alt = InputEvent.ALT_DOWN_MASK;
+        EditorMenus.put(this, "over", KeyStroke.getKeyStroke(KeyEvent.VK_F10, 0),
+                () -> goTo(StepNavigator.over(result.steps(), index)));
+        EditorMenus.put(this, "into", KeyStroke.getKeyStroke(KeyEvent.VK_F11, 0),
+                () -> goTo(StepNavigator.into(result.steps(), index)));
+        EditorMenus.put(this, "backOver", KeyStroke.getKeyStroke(KeyEvent.VK_F10, shift),
+                () -> goTo(StepNavigator.backOver(result.steps(), index)));
+        EditorMenus.put(this, "backInto", KeyStroke.getKeyStroke(KeyEvent.VK_F11, shift), () -> goTo(index - 1));
+        EditorMenus.put(this, "stepNext", KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, alt), () -> goTo(index + 1));
+        EditorMenus.put(this, "stepPrev", KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, alt), () -> goTo(index - 1));
+        EditorMenus.put(this, "stepFirst", KeyStroke.getKeyStroke(KeyEvent.VK_HOME, alt), () -> goTo(0));
+        EditorMenus.put(this, "stepLast", KeyStroke.getKeyStroke(KeyEvent.VK_END, alt),
+                () -> goTo(result.steps().size() - 1));
+        EditorMenus.put(this, "bpNext", KeyStroke.getKeyStroke(KeyEvent.VK_F8, 0), () -> jumpToBreakpoint(true));
+        EditorMenus.put(this, "bpPrev", KeyStroke.getKeyStroke(KeyEvent.VK_F8, shift), () -> jumpToBreakpoint(false));
+    }
+
+    /** Für Abnahmetests: das geöffnete Projekt. */
+    ProjectPane project() {
+        return project;
+    }
+
+    private void goTo(int target) {
+        if (result.steps().isEmpty()) return;
+        pause();
+        showStep(target);
+    }
+
+    private void jumpToBreakpoint(boolean forward) {
+        int target = StepNavigator.breakpoint(result.steps(), index, project.breakpoints(), forward);
+        if (target >= 0) {
+            goTo(target);
+        } else {
+            playbackInfo.setText(project.breakpoints().isEmpty() ? "Kein Haltepunkt gesetzt (Klick auf eine Zeilennummer)"
+                    : "Kein weiterer Haltepunkt im aufgezeichneten Lauf");
+        }
+    }
+
+    private void breakpointsChanged() {
+        breakpoint.setEnabled(!project.breakpoints().isEmpty() && result.steps().size() > 1);
+    }
+
+    private void projectChanged() {
+        file.setText(project.describe());
+    }
+
+    private void projectEdited(String message) {
+        file.setText(project.describe());
+        invalidateRun(message);
     }
 
     private void loadExample(Examples example) {
-        fileName = "Main.java";
-        editor.source(example.source());
-        saved = editor.source();
-        file.setText(fileName);
+        project.loadSingle("Main.java", example.source());
+        file.setText(project.describe());
         if (example == Examples.ARRAY) views.setSelectedIndex(1);
         else views.setSelectedIndex(0);
         inspector.setSelectedIndex(0);
@@ -252,22 +309,22 @@ final class Workbench extends JPanel {
         result = new Trace.Result(List.of(), "", message);
         index = 0;
         console.setText("");
+        problems.show(List.of());
+        project.problems(List.of());
         showStep(0);
     }
 
     private void execute() {
         invalidateRun("Java wird kompiliert und aufgezeichnet …");
         inspector.setSelectedIndex(0);
-        String source = editor.source();
-        String name = fileName;
-        GraphSpec inputGraph = graph;
+        var request = new RunRequest(project.files(), project.mainFile(), input.getText(), graph);
         TraceRunner running = new TraceRunner();
         runner = running;
         setRecording(true);
         new SwingWorker<Trace.Result, Void>() {
             @Override
             protected Trace.Result doInBackground() {
-                return running.run(source, name, inputGraph);
+                return running.run(request);
             }
 
             @Override
@@ -283,17 +340,27 @@ final class Workbench extends JPanel {
                     runner = null;
                     setRecording(false);
                 }
+                problems.show(result.problems());
+                project.problems(result.problems());
+                if (!result.problems().isEmpty()) {
+                    var first = result.problems().getFirst();
+                    if (first.line() > 0) project.goTo(first.file(), first.line());
+                    inspector.setSelectedIndex(inspector.indexOfTab("Probleme"));
+                }
                 console.setText(result.output().isEmpty() ? "Keine Konsolenausgabe." : result.output());
                 console.setCaretPosition(0);
-                if (result.steps().isEmpty() && !result.output().isBlank()) inspector.setSelectedIndex(1);
+                if (result.steps().isEmpty() && !result.output().isBlank() && result.problems().isEmpty()) {
+                    inspector.setSelectedIndex(1);
+                }
                 showStep(0);
             }
         }.execute();
     }
 
     private void setRecording(boolean active) {
-        editor.editable(!active);
-        for (JButton button : List.of(examples, open, save, editGraph)) button.setEnabled(!active);
+        project.editable(!active);
+        input.setEditable(!active);
+        for (JButton button : List.of(examples, open, save, projectMenu, editGraph)) button.setEnabled(!active);
         run.setText(active ? "Anhalten" : "Code ausführen");
     }
 
@@ -311,7 +378,8 @@ final class Workbench extends JPanel {
         next.setEnabled(index < count - 1);
         play.setEnabled(count > 1);
 
-        editor.highlight(current == null ? 0 : current.line());
+        project.highlight(current == null ? "" : current.file(), current == null ? 0 : current.line());
+        breakpointsChanged();
         graphCanvas.show(graph, current);
         graphInfo.setText(graph.nodes().size() + " Knoten · " + graph.edges().size()
                 + " Kanten · Start " + graph.start() + (graph.directed() ? " · gerichtet" : ""));
@@ -345,53 +413,9 @@ final class Workbench extends JPanel {
     }
 
     private boolean confirmReplace() {
-        return editor.source().equals(saved) || JOptionPane.showConfirmDialog(this,
+        return !project.dirty() || JOptionPane.showConfirmDialog(this,
                 "Der aktuelle Code hat ungespeicherte Änderungen. Trotzdem ersetzen?",
                 "Code ersetzen", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
-    }
-
-    private JFileChooser chooser() {
-        var chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("Java-Quellcode (*.java)", "java"));
-        return chooser;
-    }
-
-    private void openFile() {
-        if (!confirmReplace()) return;
-        var chooser = chooser();
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        try {
-            var path = chooser.getSelectedFile().toPath();
-            String name = path.getFileName().toString();
-            if (!name.endsWith(".java")) throw new IOException("Bitte eine .java-Datei wählen.");
-            String source = Files.readString(path, StandardCharsets.UTF_8);
-            fileName = name;
-            file.setText(fileName);
-            editor.source(source.startsWith("\uFEFF") ? source.substring(1) : source);
-            saved = editor.source();
-            invalidateRun("Datei geöffnet");
-        } catch (IOException exception) {
-            JOptionPane.showMessageDialog(this, exception.getMessage(), "Öffnen fehlgeschlagen", JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
-    private void saveFile() {
-        var chooser = chooser();
-        chooser.setSelectedFile(new java.io.File(fileName));
-        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        try {
-            var path = chooser.getSelectedFile().toPath();
-            if (!path.getFileName().toString().endsWith(".java")) path = path.resolveSibling(path.getFileName() + ".java");
-            if (Files.exists(path) && JOptionPane.showConfirmDialog(this, "Vorhandene Datei ersetzen?",
-                    "Datei speichern", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
-            Files.writeString(path, editor.source(), StandardCharsets.UTF_8);
-            saved = editor.source();
-            fileName = path.getFileName().toString();
-            file.setText(fileName);
-            playbackInfo.setText("Datei gespeichert");
-        } catch (IOException exception) {
-            JOptionPane.showMessageDialog(this, exception.getMessage(), "Speichern fehlgeschlagen", JOptionPane.ERROR_MESSAGE);
-        }
     }
 
     private void editGraph() {
@@ -434,6 +458,15 @@ final class Workbench extends JPanel {
         return area;
     }
 
+    private static JTextArea inputArea() {
+        var area = textArea();
+        area.setEditable(true);
+        area.setCaretColor(Theme.MINT);
+        area.setToolTipText("Eingaben für Scanner und System.in, eine Zeile pro Eingabe");
+        area.getAccessibleContext().setAccessibleName("Eingabe für das Programm");
+        return area;
+    }
+
     private static final class VariablesTable extends JTable {
         private List<Variable> rows = List.of();
         private Step previous;
@@ -470,7 +503,7 @@ final class Workbench extends JPanel {
                     boolean changed = previous != null && !Objects.equals(prior, current);
                     setBackground(changed ? Theme.GREEN_SURFACE : Theme.PANEL);
                     setForeground(changed ? Theme.MINT : Theme.TEXT);
-                    setFont(Theme.MONO.deriveFont(13f));
+                    setFont(Theme.MONO.deriveFont((float) Theme.scaled(13)));
                     setBorder(new EmptyBorder(0, 8, 0, 5));
                     setToolTipText(current.type() + " " + current.name() + " = " + current.value());
                     return this;

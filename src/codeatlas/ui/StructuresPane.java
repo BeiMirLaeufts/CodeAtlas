@@ -47,7 +47,7 @@ final class StructuresPane extends JPanel {
         var card = Theme.card();
         card.setBackground(Theme.SURFACE);
         card.setAlignmentX(LEFT_ALIGNMENT);
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, variable.items().isEmpty() ? 82 : 123));
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, Theme.scaled(variable.items().isEmpty() ? 82 : 123)));
         JLabel title = Theme.label(variable.name() + "  ·  " + variable.kind().label(), 15, true, Theme.TEXT);
         title.setBorder(Theme.padding(10, 12, 5));
         card.add(title, BorderLayout.NORTH);

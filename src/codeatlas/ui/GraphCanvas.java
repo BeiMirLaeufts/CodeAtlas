@@ -89,7 +89,7 @@ final class GraphCanvas extends JComponent {
             double offset = spec.directed() && spec.edges().contains(new GraphSpec.Edge(edge.to(), edge.from())) ? 5 : 0;
             drawEdge(g, points.get(currentReverse ? edge.to() : edge.from()),
                     points.get(currentReverse ? edge.from() : edge.to()), radius, offset,
-                    current ? Theme.GOLD : tested ? Theme.MINT : Theme.EDGE.brighter(),
+                    current ? Theme.GOLD : tested ? Theme.MINT : Theme.isLight() ? Theme.EDGE.darker() : Theme.EDGE.brighter(),
                     current ? 3f : 2f, spec.directed() || current);
         }
         for (var entry : points.entrySet()) {
