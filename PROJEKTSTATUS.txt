@@ -28,6 +28,7 @@ src/codeatlas/trace/   Java-Kompilierung, JDI und Momentaufnahmen
 src/codeatlas/sql/     SQL-Engine im Speicher (Parser, Executor, Beispieldatenbanken)
 src/codeatlas/ui/      Desktop-Oberfläche, Graph und Strukturansichten, SqlPanel
 src/codeatlas/school/  Schulmodus: Rollen, Aufgaben, Tests, Abgaben, Backend
+src/codeatlas/theory/  Lernbereich Theoretische Informatik: reine Logik (ohne UI)
 checks/                Abnahmetests für Aufzeichnung und Oberfläche
 Build.java             JAR bauen (java Build.java) oder bauen und prüfen
                        (java Build.java --check, Ergebnis in build/)
@@ -147,6 +148,34 @@ UMGESETZT – Editor, Mehrdatei-Projekte, Schülerfreundlichkeit
     Sortierung (Kahn, mit Zykluserkennung), Zusammenhangskomponenten,
     Kruskal, Prim.
 
+THEORETISCHE INFORMATIK (Lernbereich, Tab neben dem Java-Labor)
+Einhängepunkt: Main.java verpackt Workbench und TheoryPane in zwei Tabs;
+Workbench.java blieb unverändert. Logik in codeatlas.theory (testbar ohne UI),
+Oberfläche in codeatlas.ui (TheoryPane, *Panel, AutomatonCanvas, TheoryUi).
+[x] Automaten: DEA/NEA/ε-NEA grafisch bauen (Zustand setzen, ziehen, Übergang
+    ziehen und beschriften, Start/Ende, Löschen), Wortsimulation mit aktiver
+    Zustandsmenge und Zeitleiste, Potenzmengenkonstruktion Schritt für Schritt
+    mit entstehendem DEA, Minimierung (Moore), Äquivalenztest mit kürzestem
+    unterscheidendem Wort.
+[x] Reguläre Ausdrücke (| * + ? ( ) ε): Thompson-NEA wird gezeichnet und
+    simuliert, Wortproblem für eine Wortliste.
+[x] Kontextfreie Grammatiken: Links-/Rechtsableitung Schritt für Schritt,
+    wachsender Ableitungsbaum, Mehrdeutigkeit (zwei Bäume, kürzestes Wort),
+    Top-Down-Parser (auch linksrekursiv), CNF + CYK-Tabelle.
+[x] Turingmaschinen: Band/Kopf/Übergangstabelle, Zeitleiste, Beispiele
+    Binärzähler, Palindrom, unäre Addition; Schrittlimit gegen Endlosläufe.
+[x] Komplexität: echte Operationszähler (lineare/binäre Suche, Mergesort,
+    Bubblesort, n³, Teilmengen, Fibonacci), Diagramm mit log/linear-Achse,
+    Verdopplungsfaktor; Halteproblem in 6 Schritten plus Collatz-Experiment.
+[x] Didaktik: 5 Module mit ladbaren Beispielen, 18 Aufgabenkarten mit
+    automatischer Prüfung und kürzestem Gegenbeispiel, Fortschritt lokal in
+    ~/.codeatlas/theorie-fortschritt.properties, Lernpfad-Übersicht, Glossar
+    (33 Begriffe), Modelle als Text laden/speichern (Lehrkräfte können
+    Aufgaben und Lösungen als Dateien austauschen).
+Offen: Aufgaben-Dateien mit eigenen Testwörtern für Lehrkräfte, reguläre
+Ausdrücke aus Automaten (Zustandselimination), nichtdeterministische
+Turingmaschinen, Pumping-Lemma-Visualisierung, Hilfe-Dialog zu Syntaxformaten.
+
 GEPRÜFT
 [x] Linux: java packaging/build-installer.java --selftest baut ein app-image
     (70 MB). Mit dessen gebündeltem bin/java bestehen TraceCheck und
@@ -219,6 +248,14 @@ Stand: vollständig offline/dateibasiert. Seitenpanel rechts im Hauptfenster.
     Der Trace-/Debug-Lauf (Code ausführen) hat diesen Schutz weiterhin nicht.
     Tests nehmen Standardpaket oder eigenes Paket an; Aufgaben mit genau einer
     Java-Datei.
+
+[x] Theorie: checks/TheoryCheck.java (Logik, 85 000+ Einzelprüfungen:
+    NEA→DEA-Äquivalenz an allen Wörtern bis Länge 6, Minimierung, Regex gegen
+    java.util.regex, CYK gegen Top-Down, Mehrdeutigkeit, TM-Läufe, Zähler,
+    Aufgabenprüfung mit Gegenbeispiel, Fortschritt) und
+    checks/TheoryUiCheck.java (Swing ohne Bildschirmserver: Zustände per
+    Mausereignis bauen, Simulation, Konstruktionen, Aufgabenrückmeldung).
+    Beide laufen in java Build.java --check.
 
 GRENZEN DIESER VERSION
 - SQL: kein RIGHT/FULL JOIN, kein UNION, keine Fenster-/Datumsfunktionen,

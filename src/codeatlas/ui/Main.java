@@ -18,6 +18,7 @@ public final class Main {
             var tabs = new javax.swing.JTabbedPane();
             tabs.addTab("Java", app);
             tabs.addTab("SQL", new SqlPanel());
+            tabs.addTab("Theoretische Informatik", new TheoryPane());
             window.setContentPane(tabs);
             window.setMinimumSize(new Dimension(960, 600));
             window.setSize(1380, 810);
