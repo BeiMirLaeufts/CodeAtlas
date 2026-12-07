@@ -54,7 +54,7 @@ public class ProjectUiCheck {
                 app.setSize(1380, 810);
                 layout(app);
                 holder.set(app);
-                new EditorMenus(app, app, app.project(), () -> true, message -> {}).openPath(dir);
+                new EditorMenus(app, () -> app, app.project(), () -> true, message -> {}).openPath(dir);
                 layout(app);
                 check(app.project().files().size() == 2 && app.project().mainFile().equals("Main.java"), "Ordner nicht geladen");
                 check(find(app, JLabel.class, label -> label.getText().contains("2 Dateien")) != null, "Titelzeile zeigt das Projekt nicht");
