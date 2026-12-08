@@ -37,12 +37,12 @@ final class OnlineLogin extends JPanel {
     final JTextField user = Ui.field(18);
     final javax.swing.JPasswordField password = Ui.password(18);
     final JCheckBox show = Ui.check("Passwort anzeigen");
-    final JCheckBox remember = Ui.check("Angemeldet bleiben (nur der Benutzername wird gemerkt, nie das Passwort)");
+    final JCheckBox remember = Ui.check("Angemeldet bleiben");
     final JButton login = Ui.primary("Anmelden");
     final JButton importKey = Ui.button("Schlüsseldatei der Lehrkraft importieren …");
     final JButton wizard = Ui.button("Klasse einrichten (Lehrkraft) …");
     final Async.Busy busy = new Async.Busy();
-    private final JLabel codeHint = Ui.label(" ", 12, false, Ui.MUTED);
+    private final javax.swing.JTextArea codeHint = Ui.note(" ");
     private final Listener listener;
     private ClassAccess lastAccess;
 
@@ -50,7 +50,7 @@ final class OnlineLogin extends JPanel {
         super(new BorderLayout());
         this.listener = listener;
         setBackground(Ui.PANEL);
-        var form = Ui.column();
+        var form = Ui.page();
         form.setBorder(Ui.padding(10, 16, 10));
         form.add(left(Ui.label("Anmelden", 16, true, Ui.TEXT)));
         form.add(Box.createVerticalStrut(4));
@@ -69,6 +69,7 @@ final class OnlineLogin extends JPanel {
         form.add(left(password));
         form.add(left(show));
         form.add(left(remember));
+        form.add(left(Ui.note("Gemerkt wird nur der Benutzername, nie das Passwort.")));
         form.add(Box.createVerticalStrut(8));
         form.add(left(login));
         form.add(Box.createVerticalStrut(6));
@@ -79,8 +80,10 @@ final class OnlineLogin extends JPanel {
         form.add(Box.createVerticalStrut(14));
         form.add(left(Ui.note("Du bist Lehrkraft und richtest eine neue Klasse ein?")));
         form.add(left(wizard));
-        add(Ui.scroll(form), BorderLayout.CENTER);
-        ((javax.swing.JScrollPane) getComponent(0)).setBorder(null);
+        var scroll = Ui.scroll(form);
+        scroll.setBorder(null);
+        scroll.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        add(scroll, BorderLayout.CENTER);
 
         code.setText(prefs.classCode());
         user.setText(prefs.user());

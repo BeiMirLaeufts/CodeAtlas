@@ -48,13 +48,13 @@ final class OnlineStudentView extends JPanel {
     private final DefaultListModel<Task> model = new DefaultListModel<>();
     final JList<Task> list = new JList<>(model);
     private final JLabel connection = Ui.label("Verbinde …", 12, true, Ui.MUTED);
-    private final JLabel due = Ui.label(" ", 12, false, Ui.MUTED);
+    private final JTextArea due = Ui.note(" ");
     private final JTextArea description = Ui.area(6, false);
     private final JTextArea hints = Ui.area(3, false);
     private final JTextArea results = Ui.area(8, false);
-    private final JLabel summary = Ui.label("Noch nicht getestet", 13, true, Ui.MUTED);
+    private final JTextArea summary = Ui.note("Noch nicht getestet");
     private final JTextArea feedbackText = Ui.area(5, false);
-    private final JLabel queue = Ui.label(" ", 12, false, Ui.GOLD);
+    private final JTextArea queue = Ui.note(" ");
     final JButton refresh = Ui.button("Aktualisieren");
     final JButton open = Ui.primary("In CodeAtlas öffnen");
     final JButton runTests = Ui.button("Tests ausführen");
@@ -80,7 +80,7 @@ final class OnlineStudentView extends JPanel {
         setBackground(Ui.PANEL);
         setBorder(Ui.padding(4, 12, 10));
 
-        var top = Ui.column();
+        var top = Ui.page();
         var bar = new JPanel(new BorderLayout(6, 0));
         bar.setOpaque(false);
         bar.add(connection, BorderLayout.CENTER);
@@ -94,7 +94,7 @@ final class OnlineStudentView extends JPanel {
         list.setSelectionBackground(Ui.EDGE);
         list.setSelectionForeground(Ui.TEXT);
         list.setVisibleRowCount(4);
-        list.setCellRenderer(new TaskRenderer());
+        list.setCellRenderer(Ui.twoLines(Task::title, task -> dueText(task) + " · " + statusOf(task)));
         list.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting() && !loading) showTask();
         });
@@ -103,7 +103,7 @@ final class OnlineStudentView extends JPanel {
         top.add(listScroll);
         add(top, BorderLayout.NORTH);
 
-        var center = Ui.column();
+        var center = Ui.page();
         due.setAlignmentX(LEFT_ALIGNMENT);
         center.add(due);
         var text = Ui.scroll(description);
@@ -122,11 +122,12 @@ final class OnlineStudentView extends JPanel {
         center.add(showHints);
         center.add(hintScroll);
         center.add(Box.createVerticalStrut(6));
-        var actions = new JPanel(new GridLayout(1, 3, 6, 0));
+        var actions = new JPanel(new GridLayout(2, 2, 6, 6));
         actions.setOpaque(false);
         actions.add(open);
         actions.add(runTests);
         actions.add(submit);
+        actions.add(sendNow);
         actions.setAlignmentX(LEFT_ALIGNMENT);
         center.add(actions);
         center.add(Box.createVerticalStrut(6));
@@ -136,12 +137,8 @@ final class OnlineStudentView extends JPanel {
         out.setAlignmentX(LEFT_ALIGNMENT);
         center.add(out);
         center.add(Box.createVerticalStrut(4));
-        var queueRow = new JPanel(new BorderLayout(6, 0));
-        queueRow.setOpaque(false);
-        queueRow.add(queue, BorderLayout.CENTER);
-        queueRow.add(sendNow, BorderLayout.EAST);
-        queueRow.setAlignmentX(LEFT_ALIGNMENT);
-        center.add(queueRow);
+        queue.setAlignmentX(LEFT_ALIGNMENT);
+        center.add(queue);
         center.add(Box.createVerticalStrut(4));
         var feedbackHeading = Ui.label("Rückmeldung der Lehrkraft", 12, true, Ui.MUTED);
         feedbackHeading.setAlignmentX(LEFT_ALIGNMENT);
@@ -159,39 +156,12 @@ final class OnlineStudentView extends JPanel {
         runTests.addActionListener(event -> runTests());
         submit.addActionListener(event -> submit());
         sendNow.addActionListener(event -> flush());
-        sendNow.setVisible(false);
+        sendNow.setEnabled(false);
         showTask();
         refresh(null);
     }
 
     // ---- Anzeige ----
-
-    private final class TaskRenderer implements javax.swing.ListCellRenderer<Task> {
-        private final JPanel panel = new JPanel(new BorderLayout());
-        private final JLabel name = new JLabel();
-        private final JLabel meta = new JLabel();
-
-        TaskRenderer() {
-            panel.add(name, BorderLayout.NORTH);
-            panel.add(meta, BorderLayout.SOUTH);
-            panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(3, 6, 3, 6));
-        }
-
-        @Override
-        public java.awt.Component getListCellRendererComponent(JList<? extends Task> list, Task task, int index,
-                                                               boolean selected, boolean focus) {
-            var foreground = selected ? list.getSelectionForeground() : list.getForeground();
-            panel.setBackground(selected ? list.getSelectionBackground() : list.getBackground());
-            name.setForeground(foreground);
-            meta.setForeground(foreground);
-            name.setFont(codeatlas.ui.Fonts.safe(list.getFont().deriveFont(java.awt.Font.BOLD), task.title()));
-            String info = dueText(task) + " · " + statusOf(task);
-            meta.setFont(codeatlas.ui.Fonts.safe(list.getFont().deriveFont(list.getFont().getSize2D() - 1), info));
-            name.setText(task.title());
-            meta.setText(info);
-            return panel;
-        }
-    }
 
     /** Status einer Aufgabe: neu, in Arbeit, abgegeben, Rückmeldung da. */
     String statusOf(Task task) {
@@ -271,8 +241,9 @@ final class OnlineStudentView extends JPanel {
     private void updateConnection() {
         connection.setText(offline ? "Offline – gespeicherte Aufgaben" : "Online · " + session.className());
         connection.setForeground(offline ? Ui.GOLD : Ui.GREEN);
+        queue.setForeground(Ui.GOLD);
         queue.setText(pending == 0 ? " " : pending == 1 ? "1 Abgabe wartet auf den Versand." : pending + " Abgaben warten auf den Versand.");
-        sendNow.setVisible(pending > 0);
+        sendNow.setEnabled(pending > 0);
         revalidate();
     }
 

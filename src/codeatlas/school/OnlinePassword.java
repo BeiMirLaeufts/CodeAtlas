@@ -35,7 +35,7 @@ final class OnlinePassword extends JPanel {
         this.done = done;
         this.cancel = Ui.button(cancelText);
         setBackground(Ui.PANEL);
-        var form = Ui.column();
+        var form = Ui.page();
         form.setBorder(Ui.padding(10, 16, 10));
         form.add(left(Ui.label(mandatory ? "Eigenes Passwort wählen" : "Passwort ändern", 16, true, Ui.TEXT)));
         form.add(Box.createVerticalStrut(4));

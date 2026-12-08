@@ -48,7 +48,7 @@ final class OnlineClassPanel extends JPanel {
         this.busy = busy;
         setBackground(Ui.PANEL);
         setBorder(Ui.padding(8, 12, 8));
-        var top = Ui.column();
+        var top = Ui.page();
         var note = Ui.note("Hier legen Sie die Konten Ihrer Schülerinnen und Schüler an. Jedes Konto bekommt ein Startpasswort, "
                 + "das nur direkt nach dem Anlegen oder Zurücksetzen angezeigt wird. Danach ist es nicht mehr abrufbar (nur neu setzen).");
         note.setAlignmentX(LEFT_ALIGNMENT);
@@ -70,7 +70,7 @@ final class OnlineClassPanel extends JPanel {
         scroll.setPreferredSize(new java.awt.Dimension(Look.px(300), Look.px(160)));
         add(scroll, BorderLayout.CENTER);
 
-        var south = Ui.column();
+        var south = Ui.page();
         count.setAlignmentX(LEFT_ALIGNMENT);
         south.add(count);
         south.add(Box.createVerticalStrut(4));
@@ -182,7 +182,7 @@ final class OnlineClassPanel extends JPanel {
         var name = Ui.field(20);
         var user = Ui.field(20);
         var password = Ui.field(20);
-        var form = Ui.column();
+        var form = Ui.page();
         form.setBorder(Ui.padding(4, 4, 4));
         form.add(left(Ui.label("Name (steht in Abgaben und Rückmeldungen)", 12, false, Ui.MUTED)));
         form.add(left(name));
@@ -353,7 +353,7 @@ final class OnlineClassPanel extends JPanel {
                 busy.error("In der Zwischenablage steht kein Text.");
             }
         });
-        var form = Ui.column();
+        var form = Ui.page();
         form.setBorder(Ui.padding(4, 4, 4));
         form.add(left(Ui.note("Eine Zeile je Person: Name[;Benutzername[;Startpasswort]]. Getrennt mit Semikolon oder Tab "
                 + "(so speichert Excel eine CSV-Datei). Beispiel: Anna Müller;anna.mueller")));

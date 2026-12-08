@@ -97,7 +97,9 @@ final class OnlineWizard extends JPanel {
         stack.add(step2(), "2");
         stack.add(step3(), "3");
         stack.add(step4(), "4");
-        add(Ui.scroll(stack), BorderLayout.CENTER);
+        var scroll = Ui.scroll(stack);
+        scroll.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        add(scroll, BorderLayout.CENTER);
 
         var south = new JPanel(new BorderLayout(0, 6));
         south.setOpaque(false);
@@ -198,7 +200,7 @@ final class OnlineWizard extends JPanel {
     }
 
     private static JPanel column() {
-        var panel = Ui.column();
+        var panel = Ui.page();
         panel.setBorder(Ui.padding(4, 2, 4));
         return panel;
     }

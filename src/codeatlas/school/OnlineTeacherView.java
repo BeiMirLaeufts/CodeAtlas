@@ -82,8 +82,8 @@ final class OnlineTeacherView extends JPanel {
             if (imported) return "importiert";
             return switch (status) {
                 case OK -> "OK";
-                case SIGNATURE_INVALID -> "⚠ Signatur ungültig";
-                case UNREADABLE -> "⚠ nicht lesbar";
+                case SIGNATURE_INVALID -> "⚠ Signatur";
+                case UNREADABLE -> "⚠ unlesbar";
             };
         }
 
@@ -148,7 +148,7 @@ final class OnlineTeacherView extends JPanel {
     final JButton unpublish = Ui.button("Zurückziehen");
     final JButton importTask = Ui.button("Paket importieren …");
     final JButton deleteTask = Ui.button("Löschen …");
-    final JButton tryOut = Ui.button("Probelauf mit Editor-Code");
+    final JButton tryOut = Ui.button("Probelauf (Editor)");
     final JButton reloadTasks = Ui.button("Aktualisieren");
 
     // Abgaben
@@ -165,10 +165,10 @@ final class OnlineTeacherView extends JPanel {
     private final JLabel suggestionLabel = Ui.label(" ", 12, false, Ui.MUTED);
     final JButton evaluate = Ui.primary("Alle auswerten");
     final JButton reloadRows = Ui.button("Aktualisieren");
-    final JButton importSubmissions = Ui.button("Datei importieren …");
+    final JButton importSubmissions = Ui.button("Abgaben importieren …");
     final JButton send = Ui.primary("Rückmeldung senden");
     final JButton suggest = Ui.button("Noten vorschlagen");
-    final JButton view = Ui.button("Code im Editor ansehen");
+    final JButton view = Ui.button("Code ansehen");
     private volatile boolean cancelRequested;
     private boolean evaluating;
     private boolean loading;
@@ -219,12 +219,13 @@ final class OnlineTeacherView extends JPanel {
         taskList.setForeground(Ui.TEXT);
         taskList.setSelectionBackground(Ui.EDGE);
         taskList.setSelectionForeground(Ui.TEXT);
-        taskList.setCellRenderer(new TaskRowRenderer());
+        taskList.setCellRenderer(Ui.twoLines(row -> row.task().title(),
+                row -> row.state() + (row.task().due().isEmpty() ? "" : " · Frist " + row.task().due())));
         taskList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting() && !loading) showTaskInfo();
         });
         panel.add(Ui.scroll(taskList), BorderLayout.CENTER);
-        var south = Ui.column();
+        var south = Ui.page();
         var info = Ui.scroll(taskInfo);
         info.setAlignmentX(LEFT_ALIGNMENT);
         south.add(info);
@@ -249,33 +250,6 @@ final class OnlineTeacherView extends JPanel {
         deleteTask.addActionListener(event -> askDelete());
         reloadTasks.addActionListener(event -> refreshTasks(null));
         return panel;
-    }
-
-    private static final class TaskRowRenderer implements javax.swing.ListCellRenderer<TaskRow> {
-        private final JPanel panel = new JPanel(new BorderLayout());
-        private final JLabel name = new JLabel();
-        private final JLabel meta = new JLabel();
-
-        TaskRowRenderer() {
-            panel.add(name, BorderLayout.NORTH);
-            panel.add(meta, BorderLayout.SOUTH);
-            panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(3, 6, 3, 6));
-        }
-
-        @Override
-        public java.awt.Component getListCellRendererComponent(JList<? extends TaskRow> list, TaskRow row, int index,
-                                                               boolean selected, boolean focus) {
-            var foreground = selected ? list.getSelectionForeground() : list.getForeground();
-            panel.setBackground(selected ? list.getSelectionBackground() : list.getBackground());
-            name.setForeground(foreground);
-            meta.setForeground(foreground);
-            String info = row.state() + (row.task().due().isEmpty() ? "" : " · Frist " + row.task().due());
-            name.setFont(codeatlas.ui.Fonts.safe(list.getFont().deriveFont(java.awt.Font.BOLD), row.task().title()));
-            meta.setFont(codeatlas.ui.Fonts.safe(list.getFont().deriveFont(list.getFont().getSize2D() - 1), info));
-            name.setText(row.task().title());
-            meta.setText(info);
-            return panel;
-        }
     }
 
     TaskRow selectedTask() {
@@ -559,7 +533,7 @@ final class OnlineTeacherView extends JPanel {
     // ================================================================ Abgaben
 
     private final class SubmissionTable extends AbstractTableModel {
-        private final String[] columns = {"Name", "Status", "Tests", "Punkte", "Note"};
+        private final String[] columns = {"Name", "Status", "Tests", "Note"};
 
         @Override
         public int getRowCount() {
@@ -584,7 +558,6 @@ final class OnlineTeacherView extends JPanel {
                 case 0 -> row.name;
                 case 1 -> row.statusText();
                 case 2 -> row.testsText();
-                case 3 -> task == null ? "–" : row.pointsText(task);
                 default -> row.feedback == null || row.feedback.grade().isEmpty() ? "–" : row.feedback.grade();
             };
         }
@@ -605,11 +578,11 @@ final class OnlineTeacherView extends JPanel {
         submissionTask.setAlignmentX(LEFT_ALIGNMENT);
         top.add(submissionTask);
         top.add(Box.createVerticalStrut(6));
-        var bar = new JPanel(new GridLayout(1, 3, 6, 0));
+        var bar = new JPanel(new GridLayout(2, 2, 6, 6));
         bar.setOpaque(false);
+        bar.add(evaluate);
         bar.add(reloadRows);
         bar.add(importSubmissions);
-        bar.add(evaluate);
         bar.setAlignmentX(LEFT_ALIGNMENT);
         top.add(bar);
         panel.add(top, BorderLayout.NORTH);
@@ -624,6 +597,8 @@ final class OnlineTeacherView extends JPanel {
         table.getTableHeader().setForeground(Ui.MUTED);
         table.setFillsViewportHeight(true);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        int[] widths = {110, 90, 50, 40};
+        for (int i = 0; i < widths.length; i++) table.getColumnModel().getColumn(i).setPreferredWidth(codeatlas.ui.Look.scaled(widths[i]));
         table.getColumnModel().getColumn(1).setCellRenderer(new DefaultTableCellRenderer() {
             @Override
             public java.awt.Component getTableCellRendererComponent(JTable t, Object value, boolean selected,
@@ -641,7 +616,7 @@ final class OnlineTeacherView extends JPanel {
         tableScroll.getViewport().setBackground(Ui.SURFACE);
         tableScroll.setPreferredSize(new java.awt.Dimension(codeatlas.ui.Look.scaled(300), codeatlas.ui.Look.scaled(130)));
 
-        var center = Ui.column();
+        var center = Ui.page();
         tableScroll.setAlignmentX(LEFT_ALIGNMENT);
         center.add(tableScroll);
         stats.setAlignmentX(LEFT_ALIGNMENT);
@@ -675,7 +650,7 @@ final class OnlineTeacherView extends JPanel {
         scrolled.setBorder(null);
         panel.add(scrolled, BorderLayout.CENTER);
 
-        var buttons = new JPanel(new GridLayout(1, 3, 6, 0));
+        var buttons = new JPanel(new GridLayout(2, 2, 6, 6));
         buttons.setOpaque(false);
         buttons.add(send);
         buttons.add(suggest);

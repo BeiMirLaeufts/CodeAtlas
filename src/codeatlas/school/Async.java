@@ -200,4 +200,8 @@ final class Async {
             return text.getForeground();
         }
     }
+
+    static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
 }

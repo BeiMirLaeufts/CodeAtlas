@@ -210,4 +210,141 @@ final class Ui {
                 javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
         return dialog;
     }
+
+    /**
+     * Senkrechte Seite für Texte und Eingabefelder: Breite folgt dem Fenster (in einem Scrollbereich ohne waagerechte
+     * Leiste), umbrechende Texte bekommen die richtige Höhe. Knöpfe und Beschriftungen behalten ihre natürliche Breite.
+     */
+    static final class Page extends JPanel implements javax.swing.Scrollable {
+        private int measured = -1;
+
+        Page() {
+            super(null);
+            setBackground(PANEL);
+            setLayout(new PageLayout());
+            addComponentListener(new java.awt.event.ComponentAdapter() {
+                @Override
+                public void componentResized(java.awt.event.ComponentEvent event) {
+                    if (getWidth() != measured) {
+                        measured = getWidth();
+                        revalidate();
+                    }
+                }
+            });
+        }
+
+        int availableWidth() {
+            int width = getParent() instanceof javax.swing.JViewport viewport ? viewport.getWidth() : getWidth();
+            if (width <= 0) width = codeatlas.ui.Look.scaled(340);
+            return width;
+        }
+
+        @Override
+        public java.awt.Dimension getPreferredSize() {
+            return ((PageLayout) getLayout()).preferred(this, availableWidth());
+        }
+
+        @Override
+        public java.awt.Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(java.awt.Rectangle visible, int orientation, int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(java.awt.Rectangle visible, int orientation, int direction) {
+            return Math.max(32, visible.height - 32);
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
+    }
+
+    private static final class PageLayout implements java.awt.LayoutManager {
+        private static boolean natural(java.awt.Component component) {
+            return component instanceof javax.swing.AbstractButton || component instanceof JLabel
+                    || component instanceof javax.swing.Box.Filler;
+        }
+
+        private static int height(java.awt.Component component, int width) {
+            if (component instanceof javax.swing.text.JTextComponent && !(component instanceof JTextField)) {
+                component.setSize(width, Short.MAX_VALUE);
+            }
+            return component.getPreferredSize().height;
+        }
+
+        java.awt.Dimension preferred(java.awt.Container parent, int outer) {
+            java.awt.Insets in = parent.getInsets();
+            int width = Math.max(1, outer - in.left - in.right);
+            int total = in.top + in.bottom;
+            for (java.awt.Component child : parent.getComponents()) {
+                if (child.isVisible()) total += height(child, width);
+            }
+            return new java.awt.Dimension(outer, total);
+        }
+
+        @Override
+        public void addLayoutComponent(String name, java.awt.Component component) {}
+
+        @Override
+        public void removeLayoutComponent(java.awt.Component component) {}
+
+        @Override
+        public java.awt.Dimension preferredLayoutSize(java.awt.Container parent) {
+            return preferred(parent, parent.getWidth() > 0 ? parent.getWidth() : codeatlas.ui.Look.scaled(340));
+        }
+
+        @Override
+        public java.awt.Dimension minimumLayoutSize(java.awt.Container parent) {
+            return new java.awt.Dimension(0, 0);
+        }
+
+        @Override
+        public void layoutContainer(java.awt.Container parent) {
+            java.awt.Insets in = parent.getInsets();
+            int width = Math.max(1, parent.getWidth() - in.left - in.right);
+            int y = in.top;
+            for (java.awt.Component child : parent.getComponents()) {
+                if (!child.isVisible()) continue;
+                int h = height(child, width);
+                int w = natural(child) ? Math.min(width, child.getPreferredSize().width) : width;
+                child.setBounds(in.left, y, w, h);
+                y += h;
+            }
+        }
+    }
+
+    static Page page() {
+        return new Page();
+    }
+
+    /** Listenzeile mit Titel und kleiner Zeile darunter (Aufgabenlisten). */
+    static <T> javax.swing.ListCellRenderer<T> twoLines(java.util.function.Function<T, String> title,
+                                                         java.util.function.Function<T, String> meta) {
+        javax.swing.ListCellRenderer<Object> renderer = new javax.swing.DefaultListCellRenderer() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index,
+                                                                   boolean selected, boolean focus) {
+                super.getListCellRendererComponent(list, "", index, selected, focus);
+                T item = (T) value;
+                setText("<html><b>" + Async.escape(title.apply(item)) + "</b><br><span style='font-size:90%'>"
+                        + Async.escape(meta.apply(item)) + "</span></html>");
+                setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
+                return this;
+            }
+        };
+        @SuppressWarnings("unchecked") javax.swing.ListCellRenderer<T> typed = (javax.swing.ListCellRenderer<T>) (javax.swing.ListCellRenderer<?>) renderer;
+        return typed;
+    }
 }
