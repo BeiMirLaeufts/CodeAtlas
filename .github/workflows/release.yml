@@ -22,9 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { label: macOS Apple Silicon, os: macos-14,       type: dmg, suffix: macos-arm64, ext: dmg }
-          # macos-13 wurde von GitHub eingestellt; macos-15-intel ist der letzte Intel-Runner (läuft bis ca. Herbst 2027).
-          - { label: macOS Intel,         os: macos-15-intel, type: dmg, suffix: macos-x64,   ext: dmg }
+          # macOS baut und veröffentlicht .github/workflows/release-mac.yml (signiert/notarisiert).
           - { label: Windows,             os: windows-latest, type: msi, suffix: windows-x64, ext: msi }
     steps:
       - uses: actions/checkout@v4

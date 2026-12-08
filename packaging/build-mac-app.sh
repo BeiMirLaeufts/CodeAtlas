@@ -10,8 +10,8 @@
 #
 # Ergebnis: dist/mac/CodeAtlas-mac-<arch>.zip
 #
-# Hinweis: Die App ist nicht signiert und nicht notarisiert (dafür ist ein Apple-Entwicklerkonto nötig).
-# Beim ersten Start fragt macOS deshalb nach: Rechtsklick auf CodeAtlas.app -> „Öffnen“.
+# Hinweis: Dieses Skript signiert nicht. Signierung und Notarisierung übernimmt .github/workflows/release-mac.yml
+# (siehe docs/MAC-APP.md). Mit KEEP_APP_DIR=<Ordner> bleibt zusätzlich die fertige CodeAtlas.app dort liegen.
 set -euo pipefail
 
 ARCH="${1:-aarch64}"
@@ -63,6 +63,8 @@ cat > "$APP/Contents/MacOS/CodeAtlas" <<'LAUNCHER'
 CONTENTS="$(cd "$(dirname "$0")/.." && pwd)"
 exec "$CONTENTS/runtime/bin/java" \
   -Xdock:name=CodeAtlas \
+  "-Xdock:icon=$CONTENTS/Resources/CodeAtlas.icns" \
+  -Dapple.awt.application.name=CodeAtlas \
   -Dapple.laf.useScreenMenuBar=true \
   -Dfile.encoding=UTF-8 \
   -jar "$CONTENTS/Resources/CodeAtlas.jar" "$@"
@@ -84,7 +86,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>CodeAtlas</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
+  <key>NSHumanReadableCopyright</key><string>CodeAtlas, Lernwerkzeug für Java</string>
 </dict>
 </plist>
 PLIST
@@ -99,9 +102,8 @@ Starten
      (macOS warnt, weil die App nicht von Apple notarisiert ist. Das ist bei Programmen ohne
       Apple-Entwicklerkonto normal. Danach startet sie ganz normal per Doppelklick.)
 
-Wenn macOS trotzdem „… ist beschädigt“ oder „… kann nicht geöffnet werden“ meldet:
-  Terminal öffnen und eingeben:   xattr -cr /Applications/CodeAtlas.app
-  (Pfad anpassen, falls die App woanders liegt.) Danach erneut per Rechtsklick öffnen.
+Alternativ: Systemeinstellungen -> Datenschutz & Sicherheit -> ganz unten bei CodeAtlas „Trotzdem öffnen“.
+Ausführlich: docs/MAC-APP.md
 
 Java muss NICHT installiert sein, die App bringt ihr eigenes Java 21 mit.
 
@@ -111,6 +113,10 @@ Welche Version brauche ich?
   Prüfen: Apfel-Menü -> „Über diesen Mac“ -> „Chip“ bzw. „Prozessor“.
 TXT
 
+if [ -n "${KEEP_APP_DIR:-}" ]; then
+  rm -rf "$KEEP_APP_DIR/CodeAtlas.app"; mkdir -p "$KEEP_APP_DIR"
+  cp -R "$APP" "$KEEP_APP_DIR/CodeAtlas.app"
+fi
 rm -f "$OUT/CodeAtlas-mac-$ARCH.zip"
 ( cd "$WORK" && zip -qry "$OUT/CodeAtlas-mac-$ARCH.zip" CodeAtlas.app LIES-MICH.txt )
 echo "Fertig: $OUT/CodeAtlas-mac-$ARCH.zip ($(du -h "$OUT/CodeAtlas-mac-$ARCH.zip" | cut -f1))"
