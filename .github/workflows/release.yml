@@ -25,7 +25,7 @@ jobs:
           - { label: macOS Apple Silicon, os: macos-14,       type: dmg, suffix: macos-arm64, ext: dmg }
           # macos-13 wurde von GitHub eingestellt; macos-15-intel ist der letzte Intel-Runner (läuft bis ca. Herbst 2027).
           - { label: macOS Intel,         os: macos-15-intel, type: dmg, suffix: macos-x64,   ext: dmg }
-          - { label: Windows,             os: windows-latest, type: msi, suffix: windows-x64, ext: msi }
+          # Windows (EXE-Starter, Installer, ZIP): siehe release-windows.yml
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
