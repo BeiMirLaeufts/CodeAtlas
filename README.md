@@ -46,7 +46,8 @@ Wähle unter „Assets“ die passende Datei:
 | --- | --- |
 | Mac mit Apple-Chip (M1, M2, M3, M4 …) | `CodeAtlas-<Version>-macos-apple-silicon.zip` |
 | Mac mit Intel-Prozessor | `CodeAtlas-<Version>-macos-intel.zip` |
-| Windows, Linux oder Mac mit eigenem Java 21 | `CodeAtlas-<Version>-java.zip` |
+| Windows 10/11 (64 Bit), kein Java nötig | `CodeAtlas-<Version>-windows.zip` |
+| Linux oder Mac mit eigenem Java 21 | `CodeAtlas-<Version>-java.zip` |
 
 Welcher Mac? Apfel-Menü → „Über diesen Mac“ → „Chip“ bzw. „Prozessor“.
 
@@ -59,7 +60,14 @@ Welcher Mac? Apfel-Menü → „Über diesen Mac“ → „Chip“ bzw. „Proze
    Auf neueren macOS-Versionen hilft sonst „Systemeinstellungen → Datenschutz & Sicherheit → Trotzdem öffnen“.
 4. Beim ersten Start führt ein kurzer Rundgang durch die App (später über „Hilfe ▾ → Rundgang starten“).
 
-### Windows, Linux oder Mac mit eigenem Java
+### Windows (kein Java nötig)
+
+1. `CodeAtlas-<Version>-windows.zip` laden. Rechtsklick auf die Datei → „Alle extrahieren …“ (nicht aus der ZIP heraus starten).
+2. Im entpackten Ordner auf `CodeAtlas.cmd` doppelklicken.
+3. Beim ersten Start warnt Windows SmartScreen („Der Computer wurde durch Windows geschützt“): auf „Weitere Informationen“, dann
+   „Trotzdem ausführen“ klicken. Die App ist nicht signiert. Ein schwarzes Fenster kann kurz aufblitzen.
+
+### Linux oder Mac mit eigenem Java
 
 Voraussetzung ist ein **vollständiges JDK 21** (nicht nur eine JRE), z. B. Temurin 21 von <https://adoptium.net>.
 Datei `CodeAtlas-<Version>-java.zip` laden, entpacken und im Terminal im entpackten Ordner starten:

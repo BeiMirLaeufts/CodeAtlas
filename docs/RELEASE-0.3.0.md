@@ -12,7 +12,9 @@ Lernwerkzeug für den Informatikunterricht: Java-Programme Schritt für Schritt 
 
 **Mac mit Intel-Prozessor:** `CodeAtlas-0.3.0-macos-intel.zip`, gleiche Schritte.
 
-**Windows, Linux oder Mac mit eigenem Java 21 (JDK):** `CodeAtlas-0.3.0-java.zip` laden, entpacken und im Terminal im entpackten Ordner `java -jar CodeAtlas.jar` ausführen.
+**Windows 10/11 (64 Bit):** `CodeAtlas-0.3.0-windows.zip` laden, per Rechtsklick „Alle extrahieren …“, im Ordner auf `CodeAtlas.cmd` doppelklicken. Bei der SmartScreen-Warnung „Weitere Informationen“ → „Trotzdem ausführen“. Java ist schon enthalten.
+
+**Linux oder Mac mit eigenem Java 21 (JDK):** `CodeAtlas-0.3.0-java.zip` laden, entpacken und im Terminal im entpackten Ordner `java -jar CodeAtlas.jar` ausführen.
 
 ### Wichtig zu wissen
 - Nur headless getestet (Tests ohne Bildschirm), nicht auf einem echten Mac oder Windows-Rechner.
