@@ -46,7 +46,7 @@ Wähle unter „Assets“ die passende Datei:
 | --- | --- |
 | Mac mit Apple-Chip (M1, M2, M3, M4 …) | `CodeAtlas-<Version>-macos-apple-silicon.zip` |
 | Mac mit Intel-Prozessor | `CodeAtlas-<Version>-macos-intel.zip` |
-| Windows, Linux oder Mac mit eigenem Java 21 | `CodeAtlas-<Version>.jar` |
+| Windows, Linux oder Mac mit eigenem Java 21 | `CodeAtlas-<Version>-java.zip` |
 
 Welcher Mac? Apfel-Menü → „Über diesen Mac“ → „Chip“ bzw. „Prozessor“.
 
@@ -62,10 +62,10 @@ Welcher Mac? Apfel-Menü → „Über diesen Mac“ → „Chip“ bzw. „Proze
 ### Windows, Linux oder Mac mit eigenem Java
 
 Voraussetzung ist ein **vollständiges JDK 21** (nicht nur eine JRE), z. B. Temurin 21 von <https://adoptium.net>.
-Datei `CodeAtlas-<Version>.jar` laden und im Terminal im Download-Ordner starten:
+Datei `CodeAtlas-<Version>-java.zip` laden, entpacken und im Terminal im entpackten Ordner starten:
 
 ```
-java -jar CodeAtlas-<Version>.jar
+java -jar CodeAtlas.jar
 ```
 
 ### Aus dem Quellcode
