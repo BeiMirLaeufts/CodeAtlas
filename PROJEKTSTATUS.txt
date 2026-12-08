@@ -74,7 +74,7 @@ UMGESETZT
 AUSLIEFERUNG UND DOKUMENTATION
 [x] .github/workflows/ci.yml: Bauen und --check (headless) unter Linux, macOS,
     Windows, JAR als Artefakt, dazu Paket-Selbsttest unter Linux.
-[x] .github/workflows/release.yml: Tag v* baut dmg (macOS arm64 und Intel) und
+[x] (ersetzt durch release-mac.yml und release-windows.yml) Tag v* baut dmg (macOS arm64 und Intel) und
     msi (Windows) mit gebündeltem JDK und hängt sie an ein GitHub-Release.
 [x] packaging/build-installer.java: jlink-Runtime (java.desktop, jdk.compiler,
     jdk.jdi, jdk.jdwp.agent u. a.) und jpackage; --selftest prüft die Module.

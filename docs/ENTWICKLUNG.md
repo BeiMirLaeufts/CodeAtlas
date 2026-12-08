@@ -26,7 +26,7 @@ jedem Commit grün sein. Auf dem CI läuft derselbe Befehl unter Linux, macOS un
 | `checks/` | Abnahmetests, werden vom Build gegen das fertige JAR ausgeführt |
 | `packaging/` | `build-installer.java` (jlink + jpackage) |
 | `tools/` | `Screenshot.java` |
-| `.github/workflows/` | `ci.yml` (Build/Test), `release.yml` (Installer) |
+| `.github/workflows/` | `ci.yml` (Build/Test), `release-mac.yml`, `release-windows.yml` (Installer) |
 
 Wichtig: Die Aufzeichnung startet das Zielprogramm per `LaunchingConnector` aus dem `java.home` des laufenden Runtime-Images
 (`bin/java`). Das gebündelte Runtime-Image muss deshalb `jdk.jdi`, `jdk.jdwp.agent` und `jdk.compiler` enthalten und ein
@@ -54,7 +54,7 @@ signiert; beim ersten Start: Rechtsklick → „Öffnen“.
 
 ## Release
 
-Tag `vX.Y.Z` pushen. `release.yml` baut macOS arm64 (`macos-14`), macOS Intel (`macos-13`) und Windows und hängt
+Tag `vX.Y.Z` pushen. `release-mac.yml` und `release-windows.yml` bauen die Pakete und hängen
 die Dateien an ein GitHub-Release. Alternativ „Run workflow“ mit Versionsangabe (erzeugt nur Artefakte).
 
 ## Screenshots erzeugen

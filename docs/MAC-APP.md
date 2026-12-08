@@ -64,5 +64,5 @@ Die Werte nur in dieses GitHub-Formular eintragen, niemals in Chats, Issues oder
 ## Technische Hinweise
 - Der Workflow nutzt unser Skript `packaging/build-mac-app.sh` statt `jpackage`. Grund: Es verwendet das unveränderte Temurin-JDK (Herstellersignatur bleibt erhalten), ist unter Linux wie auf dem Mac reproduzierbar und setzt Name, Icon und Info.plist exakt selbst. Die Signierung (Hardened Runtime, Entitlements aus `packaging/mac/entitlements.plist`: allow-jit, allow-unsigned-executable-memory, disable-library-validation) erfolgt im Workflow von innen nach außen.
 - Das Skript startet Java mit `-Xdock:name`, `-Xdock:icon` und `-Dapple.awt.application.name`; zusätzlich setzt die App ihr Symbol über `java.awt.Taskbar` (`AppIcon`).
-- Releases: `release-mac.yml` baut und veröffentlicht die Mac-Dateien. `release.yml` baut nur noch Windows. Beide hängen ihre Dateien an dasselbe Tag-Release an.
+- Releases: `release-mac.yml` baut und veröffentlicht die Mac-Dateien. Windows baut `release-windows.yml`. Beide hängen ihre Dateien an dasselbe Tag-Release an.
 - Dokumentendateitypen (.java, .catask, .casub) sind bewusst nicht in der Info.plist eingetragen, weil die App noch keine „Datei öffnen“-Ereignisse von macOS verarbeitet.

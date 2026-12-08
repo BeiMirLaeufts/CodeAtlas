@@ -85,7 +85,7 @@ java -jar build/CodeAtlas.jar
 
 Alternativ per Doppelklick auf `Start-CodeAtlas.command` (macOS) bzw. `Start-CodeAtlas.cmd` (Windows). Die Starter prüfen
 Java-Version und Vollständigkeit des JDK und melden Probleme auf Deutsch. Installer (`.dmg`, `.msi`) baut der Workflow
-`.github/workflows/release.yml`; sie sind ungetestet und nicht signiert.
+`.github/workflows/release-mac.yml` und `release-windows.yml` (Anleitung: `docs/MAC-APP.md`, `docs/WINDOWS-APP.md`); sie sind ungetestet und ohne Zertifikat nicht signiert.
 
 ## Schnellstart
 
