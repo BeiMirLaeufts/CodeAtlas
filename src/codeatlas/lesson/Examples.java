@@ -1,5 +1,7 @@
 package codeatlas.lesson;
 
+import codeatlas.model.GraphSpec;
+
 public enum Examples {
     BFS("Breitensuche (BFS)", """
             import codeatlas.lesson.Graph;
@@ -58,6 +60,219 @@ public enum Examples {
                 }
             }
             """),
+    DIJKSTRA("Kürzeste Wege (Dijkstra)", "A B C D E F",
+            "A-B:7 A-C:9 A-F:14 B-C:10 B-D:15 C-D:11 C-F:2 D-E:6 E-F:9", "A", false, """
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph graph = Lesson.graph(args);
+                    dijkstra(graph, Lesson.start(args));
+                }
+
+                static void dijkstra(Graph graph, String start) {
+                    Map<String, Integer> dist = new LinkedHashMap<>();
+                    for (String name : graph.nodes()) {
+                        dist.put(name, Integer.MAX_VALUE);
+                    }
+                    dist.put(start, 0);
+                    Set<String> visited = new LinkedHashSet<>();
+
+                    while (visited.size() < dist.size()) {
+                        String node = null;
+                        for (String candidate : dist.keySet()) {
+                            if (!visited.contains(candidate) && dist.get(candidate) != Integer.MAX_VALUE
+                                    && (node == null || dist.get(candidate) < dist.get(node))) {
+                                node = candidate;
+                            }
+                        }
+                        if (node == null) {
+                            break;
+                        }
+                        visited.add(node);
+                        System.out.println("Fertig: " + node + " mit Abstand " + dist.get(node));
+                        for (String next : graph.neighbors(node)) {
+                            int neu = dist.get(node) + graph.weight(node, next);
+                            if (neu < dist.get(next)) {
+                                dist.put(next, neu);
+                            }
+                        }
+                    }
+                }
+            }
+            """),
+    TOPOLOGISCH("Topologische Sortierung", "A B C D E F", "A-B A-C B-D C-D D-E F-C", "A", true, """
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph graph = Lesson.graph(args);
+                    sortiere(graph);
+                }
+
+                static void sortiere(Graph graph) {
+                    Map<String, Integer> inDegree = new LinkedHashMap<>();
+                    for (String name : graph.nodes()) {
+                        inDegree.put(name, 0);
+                    }
+                    for (Graph.Edge edge : graph.edges()) {
+                        inDegree.put(edge.to(), inDegree.get(edge.to()) + 1);
+                    }
+                    Queue<String> queue = new ArrayDeque<>();
+                    for (String name : graph.nodes()) {
+                        if (inDegree.get(name) == 0) {
+                            queue.add(name);
+                        }
+                    }
+
+                    List<String> order = new ArrayList<>();
+                    while (!queue.isEmpty()) {
+                        String node = queue.remove();
+                        order.add(node);
+                        for (String next : graph.neighbors(node)) {
+                            inDegree.put(next, inDegree.get(next) - 1);
+                            if (inDegree.get(next) == 0) {
+                                queue.add(next);
+                            }
+                        }
+                    }
+                    if (order.size() < graph.nodes().size()) {
+                        System.out.println("Der Graph enthält einen Zyklus, keine Sortierung möglich.");
+                    } else {
+                        System.out.println("Reihenfolge: " + order);
+                    }
+                }
+            }
+            """),
+    KOMPONENTEN("Zusammenhangskomponenten", "A B C D E F G", "A-B B-C D-E F-G", "A", false, """
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph graph = Lesson.graph(args);
+                    komponenten(graph);
+                }
+
+                static void komponenten(Graph graph) {
+                    Map<String, Integer> component = new LinkedHashMap<>();
+                    Set<String> visited = new LinkedHashSet<>();
+                    int count = 0;
+                    for (String start : graph.nodes()) {
+                        if (visited.contains(start)) {
+                            continue;
+                        }
+                        count++;
+                        Stack<String> stack = new Stack<>();
+                        stack.push(start);
+                        visited.add(start);
+                        while (!stack.isEmpty()) {
+                            String node = stack.pop();
+                            component.put(node, count);
+                            for (String next : graph.neighbors(node)) {
+                                if (visited.add(next)) {
+                                    stack.push(next);
+                                }
+                            }
+                        }
+                    }
+                    System.out.println(count + " Zusammenhangskomponenten");
+                    for (int nummer = 1; nummer <= count; nummer++) {
+                        List<String> mitglieder = new ArrayList<>();
+                        for (String name : graph.nodes()) {
+                            if (component.get(name) == nummer) {
+                                mitglieder.add(name);
+                            }
+                        }
+                        System.out.println("Komponente " + nummer + ": " + mitglieder);
+                    }
+                }
+            }
+            """),
+    KRUSKAL("Minimaler Spannbaum (Kruskal)", "A B C D E F G",
+            "A-B:7 A-D:5 B-C:8 B-D:9 B-E:7 C-E:5 D-E:15 D-F:6 E-F:8 E-G:9 F-G:11", "A", false, """
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph graph = Lesson.graph(args);
+                    kruskal(graph);
+                }
+
+                static void kruskal(Graph graph) {
+                    List<Graph.Edge> edges = new ArrayList<>(graph.edges());
+                    Collections.sort(edges, Comparator.comparingInt(Graph.Edge::weight));
+
+                    Map<String, String> parent = new LinkedHashMap<>();
+                    for (String name : graph.nodes()) {
+                        parent.put(name, name);
+                    }
+                    List<Graph.Edge> tree = new ArrayList<>();
+                    int total = 0;
+                    for (Graph.Edge edge : edges) {
+                        String a = edge.from();
+                        while (!parent.get(a).equals(a)) {
+                            a = parent.get(a);
+                        }
+                        String b = edge.to();
+                        while (!parent.get(b).equals(b)) {
+                            b = parent.get(b);
+                        }
+                        if (!a.equals(b)) {
+                            parent.put(a, b);
+                            tree.add(edge);
+                            total += edge.weight();
+                        }
+                    }
+                    System.out.println("Spannbaum: " + tree.size() + " Kanten, Gesamtgewicht " + total);
+                }
+            }
+            """),
+    PRIM("Minimaler Spannbaum (Prim)", "A B C D E F G",
+            "A-B:7 A-D:5 B-C:8 B-D:9 B-E:7 C-E:5 D-E:15 D-F:6 E-F:8 E-G:9 F-G:11", "A", false, """
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph graph = Lesson.graph(args);
+                    prim(graph, Lesson.start(args));
+                }
+
+                static void prim(Graph graph, String start) {
+                    Set<String> visited = new LinkedHashSet<>();
+                    List<Graph.Edge> tree = new ArrayList<>();
+                    visited.add(start);
+                    int total = 0;
+                    while (visited.size() < graph.nodes().size()) {
+                        Graph.Edge best = null;
+                        for (String node : visited) {
+                            for (String next : graph.neighbors(node)) {
+                                int w = graph.weight(node, next);
+                                if (!visited.contains(next) && (best == null || w < best.weight())) {
+                                    best = new Graph.Edge(node, next, w);
+                                }
+                            }
+                        }
+                        if (best == null) {
+                            break;
+                        }
+                        visited.add(best.to());
+                        tree.add(best);
+                        total += best.weight();
+                    }
+                    System.out.println("Spannbaum: " + tree.size() + " Kanten, Gesamtgewicht " + total);
+                }
+            }
+            """),
     ARRAY("Array und Liste", """
             import java.util.*;
 
@@ -76,14 +291,257 @@ public enum Examples {
                     System.out.println(sortiert);
                 }
             }
+            """),
+    BUBBLE("Bubble Sort", """
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    int[] zahlen = { 5, 2, 4, 1 };
+                    for (int runde = 0; runde < zahlen.length - 1; runde++) {
+                        for (int i = 0; i < zahlen.length - 1 - runde; i++) {
+                            if (zahlen[i] > zahlen[i + 1]) {
+                                int tausch = zahlen[i];
+                                zahlen[i] = zahlen[i + 1];
+                                zahlen[i + 1] = tausch;
+                            }
+                        }
+                    }
+                    System.out.println(Arrays.toString(zahlen));
+                }
+            }
+            """),
+    SELECTION("Selection Sort", """
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    int[] zahlen = { 5, 2, 4, 1 };
+                    for (int start = 0; start < zahlen.length - 1; start++) {
+                        int kleinster = start;
+                        for (int i = start + 1; i < zahlen.length; i++) {
+                            if (zahlen[i] < zahlen[kleinster]) {
+                                kleinster = i;
+                            }
+                        }
+                        int tausch = zahlen[start];
+                        zahlen[start] = zahlen[kleinster];
+                        zahlen[kleinster] = tausch;
+                    }
+                    System.out.println(Arrays.toString(zahlen));
+                }
+            }
+            """),
+    INSERTION("Insertion Sort", """
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    int[] zahlen = { 5, 2, 4, 1 };
+                    for (int i = 1; i < zahlen.length; i++) {
+                        int merke = zahlen[i];
+                        int j = i - 1;
+                        while (j >= 0 && zahlen[j] > merke) {
+                            zahlen[j + 1] = zahlen[j];
+                            j--;
+                        }
+                        zahlen[j + 1] = merke;
+                    }
+                    System.out.println(Arrays.toString(zahlen));
+                }
+            }
+            """),
+    BINARY_SEARCH("Binäre Suche", """
+            public class Main {
+                public static void main(String[] args) {
+                    int[] sortiert = { 2, 5, 8, 12, 16, 23, 38 };
+                    int gesucht = 23;
+                    int links = 0;
+                    int rechts = sortiert.length - 1;
+                    int fundstelle = -1;
+                    while (links <= rechts) {
+                        int mitte = (links + rechts) / 2;
+                        if (sortiert[mitte] == gesucht) {
+                            fundstelle = mitte;
+                            break;
+                        } else if (sortiert[mitte] < gesucht) {
+                            links = mitte + 1;
+                        } else {
+                            rechts = mitte - 1;
+                        }
+                    }
+                    System.out.println("Gefunden an Position " + fundstelle);
+                }
+            }
+            """),
+    TREE("Binärbaum einfügen", """
+            public class Main {
+                static class Knoten {
+                    int wert;
+                    Knoten links;
+                    Knoten rechts;
+
+                    Knoten(int wert) {
+                        this.wert = wert;
+                    }
+                }
+
+                public static void main(String[] args) {
+                    Knoten wurzel = null;
+                    int[] werte = { 8, 3, 10, 1, 6, 14 };
+                    for (int wert : werte) {
+                        wurzel = einfuegen(wurzel, wert);
+                    }
+                    System.out.println("Wurzel: " + wurzel.wert);
+                }
+
+                static Knoten einfuegen(Knoten knoten, int wert) {
+                    if (knoten == null) {
+                        return new Knoten(wert);
+                    }
+                    if (wert < knoten.wert) {
+                        knoten.links = einfuegen(knoten.links, wert);
+                    } else {
+                        knoten.rechts = einfuegen(knoten.rechts, wert);
+                    }
+                    return knoten;
+                }
+            }
+            """),
+    LINKED_LIST("Verkettete Liste", """
+            public class Main {
+                static class Element {
+                    String inhalt;
+                    Element next;
+
+                    Element(String inhalt) {
+                        this.inhalt = inhalt;
+                    }
+                }
+
+                public static void main(String[] args) {
+                    Element kopf = null;
+                    String[] namen = { "Ada", "Bea", "Cem" };
+                    for (String name : namen) {
+                        Element neu = new Element(name);
+                        neu.next = kopf;
+                        kopf = neu;
+                    }
+                    int laenge = 0;
+                    for (Element aktuell = kopf; aktuell != null; aktuell = aktuell.next) {
+                        laenge++;
+                    }
+                    System.out.println("Länge: " + laenge);
+                }
+            }
+            """),
+    FIBONACCI("Rekursion: Fibonacci", """
+            public class Main {
+                public static void main(String[] args) {
+                    int ergebnis = fib(4);
+                    System.out.println("fib(4) = " + ergebnis);
+                }
+
+                static int fib(int n) {
+                    if (n <= 1) {
+                        return n;
+                    }
+                    int links = fib(n - 1);
+                    int rechts = fib(n - 2);
+                    return links + rechts;
+                }
+            }
+            """),
+    HANOI("Rekursion: Türme von Hanoi", """
+            public class Main {
+                static int zuege = 0;
+
+                public static void main(String[] args) {
+                    hanoi(2, 'A', 'C', 'B');
+                    System.out.println(zuege + " Züge");
+                }
+
+                static void hanoi(int n, char von, char nach, char hilfe) {
+                    if (n == 0) {
+                        return;
+                    }
+                    hanoi(n - 1, von, hilfe, nach);
+                    zuege++;
+                    System.out.println("Scheibe " + n + ": " + von + " -> " + nach);
+                    hanoi(n - 1, hilfe, nach, von);
+                }
+            }
+            """),
+    MERGESORT("Rekursion: Mergesort", """
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    int[] zahlen = { 5, 2, 4, 1 };
+                    mergeSort(zahlen, 0, zahlen.length - 1);
+                    System.out.println(Arrays.toString(zahlen));
+                }
+
+                static void mergeSort(int[] a, int von, int bis) {
+                    if (von >= bis) {
+                        return;
+                    }
+                    int mitte = (von + bis) / 2;
+                    mergeSort(a, von, mitte);
+                    mergeSort(a, mitte + 1, bis);
+                    int[] kopie = Arrays.copyOfRange(a, von, bis + 1);
+                    int l = 0, r = mitte - von + 1, k = von;
+                    while (l <= mitte - von && r < kopie.length) {
+                        a[k++] = kopie[l] <= kopie[r] ? kopie[l++] : kopie[r++];
+                    }
+                    while (l <= mitte - von) a[k++] = kopie[l++];
+                    while (r < kopie.length) a[k++] = kopie[r++];
+                }
+            }
+            """),
+    MAPS("Map, Gitter und Records", """
+            import java.util.*;
+
+            public class Main {
+                record Punkt(int x, int y) {}
+
+                public static void main(String[] args) {
+                    Map<String, Integer> zaehler = new TreeMap<>();
+                    for (String wort : "a b a c b a".split(" ")) {
+                        zaehler.merge(wort, 1, Integer::sum);
+                    }
+                    int[][] gitter = new int[3][4];
+                    for (int zeile = 0; zeile < 3; zeile++) {
+                        for (int spalte = 0; spalte < 4; spalte++) {
+                            gitter[zeile][spalte] = zeile * spalte;
+                        }
+                    }
+                    Punkt p = new Punkt(2, 5);
+                    StringBuilder text = new StringBuilder("Code");
+                    text.append("Atlas");
+                    PriorityQueue<Integer> warten = new PriorityQueue<>(List.of(7, 3, 9, 1));
+                    System.out.println(zaehler + " " + p + " " + text + " " + warten.peek());
+                }
+            }
             """);
 
     private final String title;
     private final String source;
+    private final GraphSpec graph;
 
     Examples(String title, String source) {
+        this(title, null, null, null, false, source);
+    }
+
+    Examples(String title, String nodes, String edges, String start, boolean directed, String source) {
         this.title = title;
         this.source = source;
+        this.graph = nodes == null ? null : GraphSpec.parse(nodes, edges, start, directed);
+    }
+
+    /** Passender Testgraph für das Beispiel, oder null, wenn der bisherige Graph bleiben soll. */
+    public GraphSpec graph() {
+        return graph;
     }
 
     public String source() {

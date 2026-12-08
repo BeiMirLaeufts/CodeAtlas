@@ -1,6 +1,6 @@
 CODEATLAS – PROJEKTSTATUS
-Version: 0.1.0 (lokaler Prototyp)
-Stand: 02.12.2026
+Version: 0.3.0 (lokaler Prototyp)
+Stand: 07.12.2026
 Format: [x] fertig / geprüft · [~] in Arbeit · [ ] offen
 
 ZIEL
@@ -16,7 +16,8 @@ AKTUELL AUSPROBIEREN
 3. Im geladenen BFS-Beispiel auf „Code ausführen“ klicken.
 4. Über „Weiter“, „Zurück“ und die Zeitleiste zwischen Zuständen wechseln.
    Im Tab „Strukturen“ stehen Queue, Stack und unterstützte Sammlungen.
-   „Testgraph“ öffnet die Eingabe für Knoten, Kanten und Startknoten.
+   „Testgraph“ öffnet den grafischen Graph-Editor, „Graphrollen …“ die
+   Zuordnung eigener Variablen zur Graphansicht.
 5. Als Experiment queue.remove() durch ((Deque<String>) queue).removeLast()
    ersetzen und neu ausführen. Die Besuchsreihenfolge ändert sich.
 
@@ -24,7 +25,10 @@ STRUKTUR
 src/codeatlas/model/   Testdaten und unveränderliche Zustände
 src/codeatlas/lesson/  Graph-API und Java-Beispiele für BFS, DFS und Arrays
 src/codeatlas/trace/   Java-Kompilierung, JDI und Momentaufnahmen
-src/codeatlas/ui/      Desktop-Oberfläche, Graph und Strukturansichten
+src/codeatlas/sql/     SQL-Engine im Speicher (Parser, Executor, Beispieldatenbanken)
+src/codeatlas/ui/      Desktop-Oberfläche, Graph und Strukturansichten, SqlPanel
+src/codeatlas/school/  Schulmodus: Rollen, Aufgaben, Tests, Abgaben, Backend
+src/codeatlas/theory/  Lernbereich Theoretische Informatik: reine Logik (ohne UI)
 checks/                Abnahmetests für Aufzeichnung und Oberfläche
 Build.java             JAR bauen (java Build.java) oder bauen und prüfen
                        (java Build.java --check, Ergebnis in build/)
@@ -49,8 +53,143 @@ UMGESETZT
     erscheinen nicht mehr in der Programmausgabe. Nur die Graph-API wird beim
     Schrittweise-Ausführen ausgeblendet, ein eigenes Paket codeatlas.lesson
     nicht mehr.
+[x] SQL-Bereich (Tab „SQL“ neben „Java“ in Main): eigene, abhängigkeitsfreie
+    SQL-Engine im Speicher. Unterstützt CREATE/DROP TABLE, INSERT (auch mehrere
+    Zeilen), UPDATE, DELETE, SELECT mit WHERE, JOIN (INNER/LEFT/CROSS), GROUP BY,
+    HAVING, COUNT/SUM/AVG/MIN/MAX (auch DISTINCT), DISTINCT, ORDER BY, LIMIT/OFFSET,
+    LIKE/IN/BETWEEN/IS NULL/CASE, Unterabfragen (Wert, IN, EXISTS, korreliert).
+    Kein SQLite-JDBC: ohne Maven/Gradle nicht sinnvoll einbindbar (nur Fremd-JAR
+    mit nativen Bibliotheken), daher bewusst nicht verwendet.
+[x] Schrittweise Abarbeitung FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT →
+    DISTINCT → ORDER BY → LIMIT mit Zwischentabelle je Stufe; Zeilen, die in der
+    Stufe herausfallen, sind rot und durchgestrichen. Weiter/Zurück und Stufen-
+    schalter. UPDATE/DELETE zeigen FROM → WHERE → Ergebnis.
+[x] Beispieldatenbanken Schule und Bibliothek, Tabellenübersicht (Klick zeigt
+    Inhalt), Öffnen/Speichern von .sql-Skripten, Skript als neue Datenbank
+    laden, Datenbank als .sql exportieren, Zurücksetzen.
+[x] Deutsche Fehlermeldungen mit Zeile/Spalte und Vorschlägen („Meintest du …?“),
+    z. B. unbekannte Tabelle/Spalte, mehrdeutige Spalte, == statt =, fehlendes
+    ON, Aggregat in WHERE, doppelter Primärschlüssel, falsche Wertanzahl.
+
+AUSLIEFERUNG UND DOKUMENTATION
+[x] .github/workflows/ci.yml: Bauen und --check (headless) unter Linux, macOS,
+    Windows, JAR als Artefakt, dazu Paket-Selbsttest unter Linux.
+[x] (ersetzt durch release-mac.yml und release-windows.yml) Tag v* baut dmg (macOS arm64 und Intel) und
+    msi (Windows) mit gebündeltem JDK und hängt sie an ein GitHub-Release.
+[x] packaging/build-installer.java: jlink-Runtime (java.desktop, jdk.compiler,
+    jdk.jdi, jdk.jdwp.agent u. a.) und jpackage; --selftest prüft die Module.
+[x] Start-CodeAtlas.command/.cmd prüfen JDK-Version (>= 21) und Vollständigkeit
+    (jdk.compiler, jdk.jdi) mit deutscher Fehlermeldung.
+[x] README.md, docs/LEHRKRAFT.md, docs/SCHUELER.md, docs/ENTWICKLUNG.md.
+[x] tools/Screenshot.java erzeugt docs/images/*.png ohne Bildschirmserver.
+[x] Datenstrukturen: Map (HashMap, LinkedHashMap, TreeMap) als Tabelle,
+    mehrdimensionale Arrays als Gitter mit Zeilen-/Spaltennummern, Records,
+    StringBuilder und längere Strings als Zeichenzellen, PriorityQueue (Heap-
+    Reihenfolge), TreeSet, Vector, List.of. Aufzeichnung: SnapshotReader,
+    Trace (Kind MAP/GRID/TEXT/PRIORITY, Variable.ref/rows, HeapObject, Frame).
+[x] Objekte und Verweise: Objekte eigener Klassen werden mit allen Feldern
+    aufgezeichnet (auch erreichbar über Felder, Sammlungen und statische
+    Felder, höchstens 120 Objekte). Ansicht HeapView mit Referenzpfeilen,
+    Namensschildern (Variable ▼), neu = grün, geändert = gelb.
+[x] Baum- und Listenerkennung: Klassen mit Feldern des eigenen Typs werden
+    automatisch erkannt. Zwei oder mehr Selbstverweise = Binärbaum, ein
+    Selbstverweis = verkettete Liste (prev/parent-Felder als gestrichelte
+    Rückverweise). Übrige Objekte erscheinen als Karten mit Pfeilen.
+[x] Rekursion: Aufrufstapel mit Parametern je Aufruf (Trace.Frame) und
+    Aufrufbaum (CallTree/CallTreeView): neuer Aufruf, Rücksprung ("Rücksprung:
+    fib(1) ist fertig, weiter in fib(2)"), laufender Aufruf gold, wartende grün,
+    zurückgekehrte grau mit Haken. Beides im Tab "Strukturen".
+[x] Neue Beispiele: Bubble-, Selection-, Insertion-Sort, binäre Suche,
+    Binärbaum einfügen, verkettete Liste, Fibonacci, Türme von Hanoi,
+    Mergesort, "Map, Gitter und Records".
+
+UMGESETZT – Editor, Mehrdatei-Projekte, Schülerfreundlichkeit
+[x] Mehrdatei-Projekte: Projektordner öffnen (rekursiv, Pakete), Dateibaum und Tabs,
+    neue Datei/umbenennen/entfernen, Main-Klasse wählbar (Projekt ▾), alle
+    Dateien werden gemeinsam kompiliert, Schritte laufen auch in Methoden
+    anderer Dateien (Step.file, Aufrufstapel mit Klassennamen).
+[x] Editor: Auto-Einrückung, automatisches Schließen/Überschreiben von Klammern
+    und Anführungszeichen, Klammerpaar-Markierung, Kommentieren (Strg/Cmd+/),
+    Tab/Umschalt+Tab, Suchen/Ersetzen (Strg/Cmd+F), Schriftgröße (Strg/Cmd +, -, 0),
+    Undo/Redo, Fehlerzeilen rot im Editor und in der Zeilenleiste.
+[x] Haltepunkte: Klick auf Zeilennummer oder F9. F8/Umschalt+F8 und die Schaltfläche
+    „Haltepunkt“ springen in der aufgezeichneten Zeitleiste dorthin.
+[x] Tastatur: F5 Ausführen, F10 Schritt über Aufruf, F11 Schritt hinein,
+    Umschalt+F10/F11 rückwärts, Alt+Pfeile/Pos1/Ende für die Zeitleiste.
+[x] Eingabe: Tab „Eingabe“ füllt System.in (Scanner); fehlende Eingaben werden erklärt.
+[x] Verständliche Fehler: Tab „Probleme“ mit Datei, Zeile und deutscher Erklärung für
+    Compilerfehler, NullPointerException, ArrayIndexOutOfBounds, ArithmeticException,
+    NumberFormatException, ClassCastException, InputMismatch/NoSuchElement,
+    Endlosschleife (Schrittlimit) und endlose Rekursion. Klick springt zur Zeile.
+[x] Bedienung: Hell/Dunkel-Design, Oberflächenskalierung 100–200 % für den Beamer
+    (Ansicht ▾), Tastaturbedienung der Zeitleiste.
+    Neue Klassen: ProjectPane, EditorMenus, EditorText, FindBar, ProblemsPane,
+    StepNavigator (ui); RunRequest, ErrorExplainer (trace); Problem (model).
+[x] Grafischer Graph-Editor („Testgraph“): Klick auf freie Fläche legt Knoten
+    an, Ziehen verschiebt, Umschalt+Ziehen (oder Modus „Kante ziehen“) legt
+    Kanten an, Doppelklick benennt Knoten um bzw. setzt Kantengewichte, Entf
+    und Rechtsklick-Menü löschen, Startknoten, gerichtet/ungerichtet,
+    Richtung umkehren. Text-Import/-Export (Zeilen gerichtet/start/knoten/
+    kante, Positionen und Gewichte) im Editor und als Datei.
+[x] Gewichtete Kanten (A-B:7) und Knotenpositionen in GraphSpec; Graph-API
+    um edges(), weight(), directed() und Graph.Edge ergänzt.
+[x] Freie Graphrollen (Dialog „Graphrollen …“): Knotenmenge, Kanten
+    (Kantenliste, Adjazenzliste, Adjazenzmatrix), aktueller Knoten/Kante,
+    besucht, Warteschlange/Stack, Wert am Knoten (Distanz), markierte Kanten.
+    Variablen und Felder (this.feld, Klasse.feld) sind wählbar. Ohne Zuordnung
+    erkennt „automatisch“ übliche Namen (node, visited, queue, dist, tree …).
+    Die Graphansicht zeichnet dann den Graphen aus dem Programm.
+    Gespeichert pro Datei in Name.java.atlas neben der Datei (zusammen mit dem
+    Testgraphen); Standardwerte erzeugen keine Datei.
+[x] Aufzeichnung liest zusätzlich Map (Hash/LinkedHash/Tree), PriorityQueue,
+    List.of, verschachtelte Sammlungen und 2D-Arrays inline sowie Objekte
+    eigener Klassen als Klasse{feld=wert}. Neue Ansicht „Map“.
+[x] Neue Beispiele mit passendem Testgraphen: Dijkstra, topologische
+    Sortierung (Kahn, mit Zykluserkennung), Zusammenhangskomponenten,
+    Kruskal, Prim.
+
+THEORETISCHE INFORMATIK (Lernbereich, Tab neben dem Java-Labor)
+Einhängepunkt: Main.java verpackt Workbench und TheoryPane in zwei Tabs;
+Workbench.java blieb unverändert. Logik in codeatlas.theory (testbar ohne UI),
+Oberfläche in codeatlas.ui (TheoryPane, *Panel, AutomatonCanvas, TheoryUi).
+[x] Automaten: DEA/NEA/ε-NEA grafisch bauen (Zustand setzen, ziehen, Übergang
+    ziehen und beschriften, Start/Ende, Löschen), Wortsimulation mit aktiver
+    Zustandsmenge und Zeitleiste, Potenzmengenkonstruktion Schritt für Schritt
+    mit entstehendem DEA, Minimierung (Moore), Äquivalenztest mit kürzestem
+    unterscheidendem Wort.
+[x] Reguläre Ausdrücke (| * + ? ( ) ε): Thompson-NEA wird gezeichnet und
+    simuliert, Wortproblem für eine Wortliste.
+[x] Kontextfreie Grammatiken: Links-/Rechtsableitung Schritt für Schritt,
+    wachsender Ableitungsbaum, Mehrdeutigkeit (zwei Bäume, kürzestes Wort),
+    Top-Down-Parser (auch linksrekursiv), CNF + CYK-Tabelle.
+[x] Turingmaschinen: Band/Kopf/Übergangstabelle, Zeitleiste, Beispiele
+    Binärzähler, Palindrom, unäre Addition; Schrittlimit gegen Endlosläufe.
+[x] Komplexität: echte Operationszähler (lineare/binäre Suche, Mergesort,
+    Bubblesort, n³, Teilmengen, Fibonacci), Diagramm mit log/linear-Achse,
+    Verdopplungsfaktor; Halteproblem in 6 Schritten plus Collatz-Experiment.
+[x] Didaktik: 5 Module mit ladbaren Beispielen, 18 Aufgabenkarten mit
+    automatischer Prüfung und kürzestem Gegenbeispiel, Fortschritt lokal in
+    ~/.codeatlas/theorie-fortschritt.properties, Lernpfad-Übersicht, Glossar
+    (33 Begriffe), Modelle als Text laden/speichern (Lehrkräfte können
+    Aufgaben und Lösungen als Dateien austauschen).
+Offen: Aufgaben-Dateien mit eigenen Testwörtern für Lehrkräfte, reguläre
+Ausdrücke aus Automaten (Zustandselimination), nichtdeterministische
+Turingmaschinen, Pumping-Lemma-Visualisierung, Hilfe-Dialog zu Syntaxformaten.
 
 GEPRÜFT
+[x] Linux: java packaging/build-installer.java --selftest baut ein app-image
+    (70 MB). Mit dessen gebündeltem bin/java bestehen TraceCheck und
+    WorkbenchCheck; der Launcher läuft unter Xvfb ohne Fehler.
+[x] Starter (.command) mit JDK 21, Java 17 und einer unvollständigen JRE
+    sowie ohne Java: jeweils korrekte Meldung bzw. Start.
+[ ] Start-CodeAtlas.cmd, dmg und msi sowie beide Workflows nicht ausgeführt
+    (kein Windows/macOS/GitHub-Zugriff in dieser Umgebung).
+[x] SqlEngineCheck (74 Prüfungen: Ergebnisse, Stufen und Markierungen,
+    Schreibbefehle, Export/Import, Fehlermeldungen) und SqlPanelCheck
+    (Swing ohne Bildschirm: Ausführen, Stufen, Markierung, Fehler, Import).
+[x] Neue Abnahmetests in Build.java --check: ProjectCheck (Mehrdatei, Pakete, Eingabe,
+    Fehlererklärungen), EditorCheck (Editorlogik, Projektordner), ProjectUiCheck
+    (Ordner öffnen, Lauf mit Eingabe, F8/F10/F11, Fehlerzeile, Theme, Skalierung).
 [x] JDK 21 unter Linux: echter BFS-/DFS-Lauf, Codeänderung, gerichteter
     Testgraph, Variablen, Queue, Stack, Array, Liste und Datei mit Paketname.
 [x] Syntaxfehler, Laufzeitfehler und Begrenzung einer mehrzeiligen Schleife.
@@ -60,32 +199,164 @@ GEPRÜFT
 [x] Zwei neue Abnahmefälle (eigenes Paket codeatlas.lesson, JVM-Hinweis auf
     stderr). Gegen den alten Code scheitern sie nachweislich: 1 statt 27
     Schritte, Hinweiszeile in der Ausgabe. java Build.java --check besteht.
+[x] StructuresCheck (neu, in Build.java --check): alle neuen Beispiele mit
+    Ausgabe und Zuständen, Baum-/Listenknoten und Verweise, statische Wurzel,
+    Enum-Feld, HashMap/LinkedHashMap/TreeSet/ArrayDeque/StringBuilder mit
+    Umlauten/boolean-Gitter, Aufrufbäume (Fibonacci 9, Hanoi 7, Mergesort 7
+    Aufrufe), Rücksprung-Ereignis, Strukturansicht (Baum, Liste, Map, Gitter).
+
+SCHULMODUS ONLINE (Paket codeatlas.school.online, Beschreibung: docs/SCHULMODUS-ONLINE.md)
+Stand: Kern ohne Oberfläche; die Login-Oberfläche folgt. Gemeinsamer Speicher = privates GitHub-Repository je Klasse.
+[x] ClassStore mit GitHubStore (Contents API, sha-Konflikte, Blob-API >1 MB, 5-MB-Limit, deutsche Fehler,
+    Proxy-Systemeigenschaften, Basis-URL austauschbar) und FolderStore (Ordner, Tests/Offline).
+[x] Klassencode CA1-...-XXXX (Repo, Token, Fingerprint des Lehrkraft-Schlüssels, Prüfzeichen).
+[x] TeacherSetup (Token/Repo prüfen, Repo anlegen, Struktur, Lehrkraft-Schlüssel lokal passwortgeschützt),
+    Accounts (anlegen, Import, Reset, sperren, löschen, Zugangsblätter), Login mit PBKDF2, lokale Sperre.
+[x] OnlineBackend: Aufgaben veröffentlichen/zuweisen/zurücknehmen, Abgaben (verschlüsselt, signiert, Historie),
+    Rückmeldungen (verschlüsselt), Cache und Offline-Warteschlange. Test: checks/OnlineSchoolCheck.java (Mock-GitHub).
+[ ] Oberfläche (Klassencode eingeben, Login, Konten verwalten, Einrichtung) – offen.
+[ ] Echter Test gegen api.github.com (bisher nur Mock), Rate-Limit-Verhalten bei großen Klassen.
+[ ] Grenzen: Sicherheitsmodell beachten (Klassencode = Schreibzugriff auf das Repo, lokale Sperre, Zuweisung ohne Zugriffskontrolle).
+
+SCHULMODUS (Paket codeatlas.school, Schaltfläche „Schule“ in der Werkzeugleiste)
+Stand: vollständig offline/dateibasiert. Seitenpanel rechts im Hauptfenster.
+[x] Profil: Rolle (Lehrkraft / Schülerin, Schüler) und Name, gespeichert in
+    ~/.codeatlas/profile.properties; „Rolle wechseln“ im Panel. Ohne Profil
+    erscheint die Auswahl beim ersten Öffnen des Panels.
+[x] Lehrkraft: Aufgabe erstellen und bearbeiten (Titel, Beschreibung, Startcode,
+    Dateiname, Frist, Hinweise), Tests definieren (Eingabe -> erwartete Ausgabe;
+    Methodenaufruf als Java-Ausdruck -> erwarteter Wert; beliebig viele, je Test
+    Zeitlimit), Aufgabenpaket .catask exportieren (ZIP), „Tests mit Editor-Code
+    prüfen“ als Probelauf mit der Musterlösung.
+[x] Lehrkraft: Abgaben einer Klasse importieren (einzelne .casub, Ordner oder
+    Klassen-ZIP mit vielen .casub), „Alle auswerten“, Übersicht je Schüler
+    (Tests x/y, Kompilierfehler, Note), Code im Editor ansehen, Note und
+    Kommentar speichern, Rückgabe als .caback exportieren (je Schüler eine
+    Rückmeldung plus uebersicht.csv).
+[x] Schüler: Aufgabenpaket importieren, Beschreibung und Hinweise im Panel,
+    „Startcode laden“, „Tests ausführen“ mit verständlicher Erklärung (erste
+    Abweichung, Fehlertext, Zeitlimit, Kompilierfehler mit Zeilennummer),
+    Abgabe als .casub exportieren, Rückmeldung (.caback) importieren.
+[x] Austauschbare Ablage: Schnittstelle SchoolBackend; LocalFolderBackend
+    speichert unter ~/.codeatlas/school/ (tasks/, submissions/, feedback/).
+    Alle Dateien sind Textdateien im Properties-Format bzw. ZIPs.
+[x] Sicherheit (TestRunner/SandboxLauncher): jeder Test läuft in einem frischen
+    Java-Prozess mit leerem Arbeitsordner (wird danach gelöscht), ohne
+    Umgebungsvariablen, mit -Xmx128m, Zeitlimit je Test (harter Abbruch inkl.
+    Kindprozessen), Ausgabelimit 64 KB (dann Abbruch) und einem Java-
+    SecurityManager: Lesen nur in Arbeitsordner, Klassenpfad und JDK; Schreiben
+    nur im Arbeitsordner; kein Netzwerk, keine Fremdprozesse, keine nativen
+    Bibliotheken, keine Umgebungsvariablen, kein Entfernen des Managers, kein
+    setAccessible aus Schülercode, keine symbolischen Links.
+    GRENZEN (ehrlich): Der SecurityManager ist in JDK 17+ „deprecated for
+    removal“ und wird in neueren JDKs (ab 24) nicht mehr aktiviert; dann läuft
+    der Test ohne Dateischutz weiter, die Oberfläche zeigt einen Hinweis. Er
+    schützt vor Versehen und naiven Versuchen, ist aber keine Sicherheitsgrenze
+    gegen gezielte Angriffe (Lücken in der JVM, Reflection über JDK-Wege,
+    Ausreizen von CPU ohne Zeitüberschreitung innerhalb des Limits). Prozesse
+    laufen mit den Rechten des Nutzers; Speicher und Zeit sind begrenzt,
+    Plattenplatz im Arbeitsordner und CPU-Kerne nicht. Für unbekannten Code
+    (z. B. Fremdabgaben aus dem Internet) gehört der Lauf in einen Container
+    oder eine VM. Das Zeitlimit umfasst den JVM-Start (ca. 0,3-0,5 s).
+    Der Trace-/Debug-Lauf (Code ausführen) hat diesen Schutz weiterhin nicht.
+    Tests nehmen Standardpaket oder eigenes Paket an; Aufgaben mit genau einer
+    Java-Datei.
+    Nachbesserung 07.12.2026: Der Wächter wird jetzt VOR der Initialisierung der
+    Schülerklasse installiert (vorher liefen static-Blöcke ungeschützt). Das
+    gilt auch für Threads, Shutdown-Hooks und Aufruf-Tests, weil der Manager
+    für die ganze JVM gilt. Zusätzlich gesperrt: System-Properties ändern
+    (Locale.setDefault bleibt erlaubt). checks/SchoolCheck.java enthält
+    Angriffsfälle (static-Block, Thread nach main, Hook, ProcessBuilder im
+    Thread, Socket, Reflection auf System/Guard, System.exit, Dauerläufer).
+    Bekannte Restlücke: System.getProperties() liefert das echte Objekt, das
+    sich ohne Prüfung ändern lässt. Ab JDK 24 gibt es gar keinen Schutz.
+[x] Schulmodus-Nachbesserungen: Versteckte Tests (TestSpec.hidden): Eingabe und
+    erwarteter Wert stehen nicht im Schülerpaket (.catask), die Lehrkraft
+    behält die volle Aufgabe lokal; Schalter „Erwartete Werte weglassen“.
+    Pakete sind ZIP-Dateien, sichtbare Tests bleiben lesbar. Gewicht je Test,
+    Punkte/Prozent, Notenschema (Standard 92/81/67/50/30), „Noten
+    vorschlagen“, Klassenstatistik, CSV mit Punkten. Rückmeldung enthält
+    Testdetails. Doppelte Abgaben: Nachfrage (neuere/ältere/beide), Import-
+    zusammenfassung. Dateinamen reines ASCII (Umlaute transliteriert, Kollisionen
+    mit Suffix, echter Name in der Datei). Auswertung parallel (max. 4),
+    abbrechbar, optional Überspringen nach Zeitlimit; Ergebnisse überleben
+    den Rollenwechsel; Noten/Kommentar werden beim Zeilenwechsel gespeichert.
+    Klassenname passt nicht zum Dateinamen: verständliche Meldung.
+    Messung: 28 Abgaben x 5 Tests in ca. 21 s auf 4 Kernen.
+    OFFEN: Schüler und Lehrkraft auf demselben Nutzerkonto teilen
+    ~/.codeatlas/school (volle Aufgabe dort lesbar); die Schüleransicht zeigt
+    Verstecktes trotzdem nie an.
+
+[x] Theorie: checks/TheoryCheck.java (Logik, 85 000+ Einzelprüfungen:
+    NEA→DEA-Äquivalenz an allen Wörtern bis Länge 6, Minimierung, Regex gegen
+    java.util.regex, CYK gegen Top-Down, Mehrdeutigkeit, TM-Läufe, Zähler,
+    Aufgabenprüfung mit Gegenbeispiel, Fortschritt) und
+    checks/TheoryUiCheck.java (Swing ohne Bildschirmserver: Zustände per
+    Mausereignis bauen, Simulation, Konstruktionen, Aufgabenrückmeldung).
+    Beide laufen in java Build.java --check.
 
 GRENZEN DIESER VERSION
-- Startet jeweils eine Java-Datei. Lehrbeispiele verwenden die Graph-API
-  aus codeatlas.lesson. Für eigene Graphklassen hilft die Variablenansicht,
-  bis eine freie Zuordnung von Knoten- und Kantenfeldern verfügbar ist.
-- Die Graphansicht übernimmt node und visited aus den Beispielen.
-  Kanten werden markiert, wenn der Code Nachbarn über die Graph-API liest.
-- Aufzeichnung des Hauptthreads. Momentaufnahmen entstehen auf Zeilenebene.
-  Sammlungen werden als begrenzte Vorschau angezeigt. Rückwärts navigiert
-  durch die gespeicherten Zustände eines Laufs.
-- Der Prototyp ist für eigenen bzw. vertrauenswürdigen Übungscode gedacht.
-  Der getrennte Java-Prozess läuft mit den Rechten des lokalen Nutzers.
-- Oberfläche in Swing umgesetzt, damit das Paket ohne JavaFX-Abhängigkeit
-  gebaut und mit einem JDK 21 gestartet werden kann.
+Aufzeichnung (Java-Tab)
+- Aufgezeichnet wird der Hauptthread, Momentaufnahmen entstehen auf Zeilenebene (eine
+  einzeilige Schleife ist ein Schritt). Standardlimit 3000 Schritte und 20 s; über
+  RunRequest.withLimits einstellbar, im UI noch nicht. Die Aufzeichnung schafft nur etwa
+  100 bis 300 Schritte pro Sekunde (JDI-Latenz). Sammlungen zeigen höchstens 30 Einträge.
+- Eingabe (Scanner) steht vorab im Tab „Eingabe“; es gibt kein interaktives Eingabefenster.
+- Haltepunkte springen nur in der aufgezeichneten Zeitleiste, die Aufzeichnung stoppt dort nicht.
+- Statische int-/boolean-Felder werden nicht aufgezeichnet (nur Referenz- und Sammlungsfelder).
+- Strings haben keine Objektnummer; „==“ gegen equals() lässt sich daher nicht als
+  Objektidentität zeigen. Der Aufrufbaum zeigt keine Rückgabewerte.
+- Bäume mit Kind-Array (Node[] children), ConcurrentHashMap und EnumMap erscheinen als einfache
+  Objektansicht. Rekursion über 200 Ebenen wird als StackOverflow-Verdacht abgebrochen.
+- Dem gebündelten Java der Pakete fehlen Module, die nicht in packaging/build-installer.java
+  stehen (es gibt java.xml, java.sql, jdk.localedata, nicht java.net.http).
+Graph
+- Die Graphansicht erkennt ohne Zuordnung node, visited, queue, dist usw. nach Namen; Kanten
+  werden markiert, wenn der Code Nachbarn über die Graph-API liest. Eigene Graphklassen werden
+  über „Graphrollen …“ zugeordnet (Locals, this.feld, g.feld, statische Felder, auch aus
+  Aufrufer-Frames, Tiefe 3).
+- Programmgraph: höchstens 60 Knoten, Kreislayout; TreeSet, Schleifen und Mehrfachkanten werden
+  nicht dargestellt. Ganzzahl-Knotennamen ab 60 können mit Objektnummern verwechselt werden.
+- Graph-Editor: höchstens 26 Knoten, Gewichte bis ±9999.
+SQL
+- Kein RIGHT/FULL JOIN, kein WITH, keine Fenster- und Datumsfunktionen, keine Transaktionen,
+  Fremdschlüssel werden gelesen, aber nicht erzwungen. Division durch 0 und Rechnen mit
+  Text sind Fehler (sqlite liefert NULL). Keine Syntaxfarben. Datenbank nur im Speicher
+  (Export/Import über .sql).
+Theoretische Informatik
+- Reguläre Ausdrücke kennen nur | * + ? ( ) und ε (keine Zeichenklassen, kein „.“, kein {n}).
+- Grammatik- und Turing-Aufgaben werden an Testwörtern geprüft (Grammatik bis Länge 12),
+  Automaten- und Regex-Aufgaben exakt. Mehrdeutigkeit zyklischer Ableitungen (S -> SS | ε)
+  wird nicht zuverlässig erkannt. Turingmaschinen sind deterministisch.
+Schulmodus
+- Aufgaben haben genau eine Java-Datei. Das lokale Backend liegt unter ~/.codeatlas/school;
+  teilen sich Lehrkraft und Schüler ein Nutzerkonto, ist die volle Aufgabe dort lesbar.
+- Die Sandbox (SecurityManager in einem Kindprozess) fängt Versehen und naive Versuche ab, ist
+  aber keine Sicherheitsgrenze gegen gezielte Angriffe (System.getProperties() gibt das echte
+  Objekt zurück; Plattenplatz und CPU sind nicht begrenzt). Ab JDK 24 lässt sich der
+  SecurityManager nicht mehr aktivieren. Der normale Lauf „Code ausführen“ ist nicht gesichert.
+Oberfläche
+- Nur headless geprüft (gerenderte Bilder), nicht auf einem echten Bildschirm. Bei 200 %
+  Skalierung und kleinen Fenstern bleibt es eng. Beim Umschalten des Designs kann Swing eine
+  harmlose NullPointerException aus dem Tab-Container auf der Konsole melden.
 
 OFFEN
-[ ] GitHub-Repository: erster Push, sobald Schreibzugriff freigegeben ist.
-    origin: https://github.com/BeiMirLaeufts/CodeAtlas.git
-[ ] Native macOS- und Windows-Pakete mit gebündeltem JDK sowie echte
-    Starttests auf einem Apple-Silicon-Mac und einem Windows-Gerät.
-[ ] Baumvisualisierung und Rekursion mit frei zugeordneten Feldern.
-[ ] Mehrdimensionale Arrays, Maps, Objektverweise und weitere Sammlungen.
-[ ] Mehrdatei-Projekte, frei zuordenbare Graphrollen und grafischer
-    Graph-Editor mit direkter Knoten- und Kantenbearbeitung.
-[ ] SQLite-Bereich mit Tabellen und nachvollziehbaren Zwischenergebnissen.
-[ ] Schulmodus: GitHub-Anmeldung, Rollen, Aufgaben und Abgaben.
+[ ] GitHub: Anmeldung und GitHubBackend hinter SchoolBackend (ein Repository je Klasse mit
+    tasks/, submissions/AUFGABE/, feedback/AUFGABE/, gleiche .properties-Dateien wie
+    LocalFolderBackend). Ohne GitHub-Zugang nicht testbar, daher nicht gebaut.
+[ ] Echte Starttests der Pakete (dmg, msi, CodeAtlas.app) auf Apple-Silicon-Mac, Intel-Mac und
+    Windows; die Workflows wurden noch nie auf GitHub ausgeführt. Signierung und Notarisierung
+    der Pakete fehlen (Apple-Entwicklerkonto nötig).
+[ ] Grafische Prüfung auf einem echten Bildschirm mit Maus und Tastatur (Dialoge, Menüs).
+[ ] Schulmodus: Profilauswahl beim App-Start, Plagiatsvergleich, mehrere Dateien je Aufgabe,
+    Sandbox für den Trace-Lauf.
+[ ] Graph-Editor: Randfalltests per Maus (26 Knoten per Klick, doppelte Namen, Kante auf sich selbst).
+[ ] Interaktive Eingabe während des Laufs, Haltepunkte, die die Aufzeichnung wirklich stoppen,
+    Schrittlimit im UI einstellbar.
+[ ] Statische int-Felder und Objektidentität von Strings aufzeichnen; Rückgabewerte im Aufrufbaum.
+[ ] SQL: RIGHT/FULL JOIN, WITH, Transaktionen, Syntaxfarben.
+[ ] Theorie: Regex-Zeichenklassen, Pumping-Lemma-Visualisierung, nichtdeterministische
+    Turingmaschinen; Komplexitäts-Checkboxen im hellen Design kontrastarm.
 
 ÄNDERUNGSVERLAUF
 02.12.2026 – Name CodeAtlas und Projektstruktur angelegt.
@@ -96,3 +367,122 @@ OFFEN
              Sammlungen, JVM-Hinweise gefiltert, Schrittfilter präzisiert).
              Ein Test zeigte: Auf Rechnern mit gesetztem JAVA_TOOL_OPTIONS
              schlug java Build.java --check bisher fehl.
+07.12.2026 – Auslieferung: CI- und Release-Workflow, Installer-Skript mit
+             jlink/jpackage, robustere Starter, README und docs/, Screenshot-
+             Werkzeug.
+07.12.2026 – Datenstrukturen und Rekursion: Maps, Gitter, Records, Text,
+             PriorityQueue, Objektverweise, Baum-/Listenerkennung, Aufrufbaum
+             mit Rücksprung, zehn neue Beispiele, StructuresCheck.
+07.12.2026 – Schulmodus offline umgesetzt (Rollen, Aufgaben, Tests, Abgaben,
+             Rückgabe, lokales Backend, Prozess-Sandbox) und in --check geprüft.
+08.12.2026 – Schulmodus online: Konten, Klassencode und GitHub-Speicher (Kern), OnlineSchoolCheck.
+07.12.2026 – Editor-Paket: Mehrdatei-Projekte, Haltepunkte, Suchen/Ersetzen,
+             Eingabe für System.in, deutsche Fehlererklärungen, Hell/Dunkel,
+             Beamer-Skalierung, Tastenkürzel. Neue Tests ProjectCheck,
+             EditorCheck, ProjectUiCheck in Build.java --check.
+07.12.2026 – Paket Graphen: grafischer Graph-Editor mit Text-Import/-Export,
+             gewichtete Kanten, frei zuordenbare Graphrollen (pro Datei
+             gespeichert), Aufzeichnung von Maps/Objekten/verschachtelten
+             Sammlungen, Beispiele Dijkstra, topologische Sortierung,
+             Zusammenhangskomponenten, Kruskal und Prim. Neue Abnahmetests
+             checks/GraphCheck.java und checks/GraphUiCheck.java.
+07.12.2026 – Aufzeichnung (trace): args in main ist leer (Testgraph über
+             -Dcodeatlas.graph); List.of/Set.of/Map.of, copyOf, subList,
+             unmodifiable*, emptyList/singletonList erscheinen mit Inhalt;
+             Schrittlimit 3000 (RunRequest.withLimits(maxSteps, sekunden),
+             Zeitlimit 20 s), Meldung „länger als N Schritte – eventuell
+             Endlosschleife, eventuell nur lang“; Watchdog-Agent beendet die
+             Ziel-JVM, wenn die App verschwindet (auch kill -9), plus
+             Shutdown-Hook; leerer Quelltext → Problem „Quelltext ist leer“;
+             Hängen in einer Zeile (3 s ohne Schritt), Rekursion ab 200
+             Ebenen und „main beendet, Thread läuft“ mit eigener Meldung;
+             „1 Schritt“; Konstruktoren heißen „Konstruktor Klasse“;
+             JDK-Stapelzeilen fehlen in der Fehlerausgabe; F10/F8/Shift+F10
+             halten je Zeilenausführung nur einmal.
+             API für die UI: Trace.Result.outputUpTo(stepIndex) liefert die
+             Ausgabe bis zu diesem Schritt (letzter Schritt = alles);
+             Trace.Step.outputLength(); Trace.Step.visibleVariables() (lokal +
+             this.feld + statische Felder). Die UI muss noch angebunden
+             werden; Workbench hängt an method() noch „()“ an
+             (-> „Konstruktor Konto()“).
+             Hinweis Module: Schülercode kann nur JDK-Module des gebündelten
+             Runtime nutzen (Liste in packaging/build-installer.java, jlink
+             --add-modules); fehlt dort ein Modul (z. B. java.sql,
+             java.net.http), schlägt der Import beim Kompilieren fehl.
+07.12.2026 – Graphrollen: Objektfeld-Pfade (g.adj, this.adj, w.netz.adj bis Tiefe 3)
+             über alle Frames, Rollendialog bietet sie an, Hinweis „Meintest du
+             g.adj?“, keine Geisterknoten aus unlesbaren Verweisen (Notiz
+             „Verweis #N nicht lesbar“). Gewicht Integer.MIN_VALUE wird nun
+             abgelehnt; Graph-Editor mit Rückgängig (Strg+Z). Offen: Editor-
+             Randfalltests in GraphUiCheck (26-Knoten-Grenze, Undo, Textfehler).
+07.12.2026 – Paket SQL/Theorie-Fehlerbehebung: GROUP BY Spaltennummer und Alias
+             in GROUP BY/HAVING/ORDER BY (in WHERE klare Meldung), ROUND/SUBSTR
+             wie SQLite, Überschriften aus Originaltext, Exponent-Literale,
+             Überlauf-Fehler, Typaffinität nach SQLite-Regeln ('3' = 3 ist
+             falsch, Zahlenspalte gegen Text wird als Zahl verglichen),
+             UNION/INTERSECT/EXCEPT, Unterabfrage in FROM, GROUP_CONCAT, CAST,
+             JOIN USING/NATURAL, Tiefenlimit (Meldung statt StackOverflow, auch
+             im SqlPanel). Theorie: Automaten-/Regex-Aufgaben per exakter
+             Äquivalenzprüfung, Grammatiken bis Länge 12 (ehrlich „kein
+             Beweis“), Turing bis Länge 6/8, Zahlenaufgaben mit deutscher
+             Tausenderschreibweise, Regex-Syntaxwarnung für [ ] { } . ^ $,
+             Startzustand-/Alphabetprüfung. Layout: umbrechende SQL-Leiste,
+             Panes mit Mindestbreiten, Theorie-Seitenleiste wechselt bei
+             Platzmangel auf „untereinander“.
+             Offen: Mehrdeutigkeitstest für zyklische Ableitungen (S -> SS | ε)
+             nur dokumentiert; Regex-Zeichenklassen/{n} nicht implementiert;
+             WHERE-Alias bewusst Fehler; Division durch 0 ist Fehler (SQLite: NULL).
+07.12.2026 – UI-Fehlerpaket (Java-Tab): Hell/Dunkel und Skalierung löschen die
+             Aufzeichnung nicht mehr (nur Neuzeichnen) und wirken auf alle Tabs
+             samt Schulmodus-Panel; Kanten in beiden Designs sichtbar;
+             umbrechende Werkzeugleiste/Legende, Mindestfenstergröße wächst mit
+             der Skalierung, Schulmodus-Panel als schmale Spalte; Graph-Tab zeigt
+             bei Programmen ohne Graph einen Hinweis (Standard-Tab: Strukturen);
+             Variablentabelle mit this/this.feld/static; Aufrufe mit
+             Argumenten; Probleme mit deutschen Überschriften, Symbol-Details,
+             Folgefehler-Hinweis, StackOverflowError-Erklärung. Test:
+             checks/UiFixCheck.java (Screenshots: Argument = Zielordner).
+             OFFEN / Folgeaufgaben:
+             - Ausgabe pro Schritt: UI nutzt Trace.Result.outputUpTo(int) per
+               Reflexion, sobald vorhanden; Umschalter „Gesamtausgabe zeigen“.
+             - String-Identität: Aufzeichnung liefert Variable.ref für Strings
+               = 0. Sobald ref gesetzt ist, zeigt die Tabelle „#Nr“.
+               Folgeaufgabe Aufzeichnung: ref für java.lang.String befüllen.
+             - Statische Felder: SnapshotReader.readStatics übernimmt nur
+               Referenz-/Sammlungsfelder, keine int/boolean-Statics.
+             - Theorie-Tab: Komplexitätsklassen-Checkboxen haben feste
+               Pastellfarben (im hellen Design kontrastarm); SQL/Theorie-
+               Layout liegt beim anderen Agenten.
+07.12.2026 – Geführter Rundgang: Beim ersten Start erscheint nach kurzer Verzögerung
+             ein Overlay mit Spotlight und Sprechblasen-Karte (10 Schritte:
+             Willkommen, Editor, Code ausführen, Zeitleiste, Zustand, Probleme/
+             Ausgabe/Eingabe, Projekt/Ansicht, SQL, Theorie, Schule/Hilfe). Bedienung
+             mit Weiter/Zurück/Überspringen, Pfeilen, Enter, Esc; wechselt für SQL
+             und Theorie den Tab und stellt am Ende „Java“ ein. Erststart-Marker:
+             ~/.codeatlas/tour-done (user.home; Schreibfehler werden ignoriert).
+             Neuer Knopf „Hilfe ▾“ (Rundgang starten, Tastenkürzel, Über CodeAtlas;
+             Version als Konstante in AppInfo). Dateien: ui/Tour.java, HelpMenu.java,
+             AppInfo.java; Einhängepunkte in Main (autoStart) und Workbench (Knopf).
+             Abschaltbar mit -Dcodeatlas.tour=off (setzt Build.java für alle Checks).
+             Test: checks/TourCheck.java (Screenshots: Argument = Zielordner).
+             OFFEN: Kein „Probier es aus“-Knopf (Rundgang führt nichts selbst aus);
+             SQL-/Theorie-Schritt leuchten nur den Tab-Reiter aus, nicht den Inhalt.
+
+UMGESETZT: Design „Werkstatt“ (dunkel) und „Eiche/Papier“ (hell)
+  - Theme.java: warme Paletten (Anthrazit/Messing/Kupfer/Walnuss bzw. Papier/Holz/Espresso), neue Namen BRASS,
+    COPPER, WOOD, WOOD_LIGHT, IRON, GREEN, AMBER (alte Namen MINT/GOLD/BLUE bleiben, Werte neu).
+  - WorkshopUi.java: Karteireiter mit Messing-Unterstrich, schlanke Scrollbalken, Kupfer-Schieber, Schaltflächen mit
+    Hover/Pressed/Fokus, Auswahlfeld, Teiler, Fortschrittsbalken, Häkchen-Symbole. Karten mit Rundung, Schatten, Nieten;
+    Kopfbereich mit dezenter Holzmaserung und Messingleiste (Java2D, gecacht).
+  - Fonts.java: Schriftfallback (Inter, SF Pro Text, Segoe UI, Helvetica Neue / JetBrains Mono, SF Mono, Menlo, Consolas);
+    Fonts.safe weicht für Texte mit Symbolen (▾ ✔ ◈) auf die logische Schrift aus.
+  - Syntaxfarben warm; Komplexitätskurven themenabhängig; Schulmodus-Schaltflächen über Look.button.
+  - App-Symbol: AppIcon (Java2D), tools/Icon.java -> packaging/icon/*.png und packaging/CodeAtlas.icns,
+    Fenster/Dock-Symbol in Main, build-mac-app.sh bindet das icns ein.
+  OFFEN: SchoolCheck ist unter Last flackrig (auch auf dem Basis-Stand), einzeln läuft er grün.
+Leistung (Messung, 4 Kerne, headless)
+- Aufzeichnung: Felder je Objekt in einer JDWP-Anfrage, unveraenderliche Werte (Boxed/Enum) gecacht,
+  gleiche Variablen/Frames/Heap-Objekte ueber Schritte geteilt. Anfragen je Schritt (BFS) 16 -> 7, Verkettete-Liste-Stresstest
+  46 -> 23; 3000-Schritte-Stresstest 34 s -> ca. 31 s (Rest: Antwortzeit der Ziel-JVM je Objekt); Beispiele 16,9 s -> 15,3 s.
+- Start (Theme+Workbench+Layout) ca. 240 ms, Schrittwechsel inkl. Vollzeichnen ca. 5 ms: kein Handlungsbedarf.
+- checks/PerfCheck.java sichert Schwellen (600 Schritte < 60 s, Start < 5 s, Schrittwechsel < 50 ms).

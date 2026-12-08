@@ -15,7 +15,13 @@ public final class Main {
             Theme.apply();
             var app = new Workbench();
             var window = new JFrame("CodeAtlas");
-            window.setContentPane(app);
+            var tabs = new javax.swing.JTabbedPane();
+            tabs.setBackground(Theme.BG);
+            tabs.addTab("Java", app);
+            tabs.addTab("SQL", new SqlPanel());
+            tabs.addTab("Theoretische Informatik", new TheoryPane());
+            window.setContentPane(tabs);
+            AppIcon.install(window);
             window.setMinimumSize(new Dimension(960, 600));
             window.setSize(1380, 810);
             window.setLocationRelativeTo(null);
@@ -27,6 +33,7 @@ public final class Main {
                 }
             });
             window.setVisible(true);
+            Tour.autoStart(window.getRootPane(), 700);
         });
     }
 }
