@@ -155,4 +155,59 @@ final class Ui {
         component.setBackground(SURFACE);
         component.setForeground(TEXT);
     }
+
+    /** Mehrzeiliger, umbrechender Hinweistext ohne Rahmen (passt sich der Breite an). */
+    static JTextArea note(String text) {
+        var area = new JTextArea(text);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setOpaque(false);
+        area.setForeground(MUTED);
+        area.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        area.setBorder(BorderFactory.createEmptyBorder());
+        return area;
+    }
+
+    static javax.swing.JPasswordField password(int columns) {
+        var field = new javax.swing.JPasswordField(columns);
+        field.setBackground(SURFACE);
+        field.setForeground(TEXT);
+        field.setCaretColor(TEXT);
+        field.setBorder(BorderFactory.createCompoundBorder(new codeatlas.ui.RoundBorder(6, false),
+                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+        return field;
+    }
+
+    static javax.swing.JCheckBox check(String text) {
+        var box = new javax.swing.JCheckBox(text);
+        box.setOpaque(false);
+        box.setForeground(MUTED);
+        return box;
+    }
+
+    static javax.swing.JRadioButton radio(String text) {
+        var button = new javax.swing.JRadioButton(text);
+        button.setOpaque(false);
+        button.setForeground(TEXT);
+        return button;
+    }
+
+    /** Dialog im aktuellen Design und passend zur Bildschirmgröße (nie größer als der Bildschirm). */
+    static javax.swing.JDialog dialog(java.awt.Component parent, String title, int width, int height) {
+        java.awt.Window owner = parent == null ? null : javax.swing.SwingUtilities.getWindowAncestor(parent);
+        var dialog = new javax.swing.JDialog(owner, title, java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.getContentPane().setBackground(PANEL);
+        java.awt.Dimension screen = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
+        dialog.setSize(Math.min(codeatlas.ui.Look.scaled(width), screen.width - 40),
+                Math.min(codeatlas.ui.Look.scaled(height), screen.height - 80));
+        dialog.setLocationRelativeTo(owner);
+        dialog.setDefaultCloseOperation(javax.swing.JDialog.DISPOSE_ON_CLOSE);
+        // Esc schließt
+        dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+                javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        return dialog;
+    }
 }
