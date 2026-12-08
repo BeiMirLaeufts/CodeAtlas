@@ -99,6 +99,16 @@ public final class Session {
             return;
         }
         var failure = new LoginException[1];
+        try {
+            changeStudentPassword(oldPassword, newPassword, failure);
+        } catch (java.io.UncheckedIOException wrapped) {
+            throw wrapped.getCause();
+        }
+        if (failure[0] != null) throw failure[0];
+        mustChange = false;
+    }
+
+    private void changeStudentPassword(String oldPassword, String newPassword, LoginException[] failure) throws IOException {
         store.update(AccountFile.path(user), "Passwort geändert: " + user, current -> {
             if (current.isEmpty()) {
                 failure[0] = new LoginException(LoginException.Reason.WRONG_CREDENTIALS, LoginException.GENERIC);
@@ -118,8 +128,6 @@ public final class Session {
                 throw new java.io.UncheckedIOException(exception);
             }
         });
-        if (failure[0] != null) throw failure[0];
-        mustChange = false;
     }
 
     @Override

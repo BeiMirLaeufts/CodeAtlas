@@ -205,6 +205,19 @@ GEPRÜFT
     Umlauten/boolean-Gitter, Aufrufbäume (Fibonacci 9, Hanoi 7, Mergesort 7
     Aufrufe), Rücksprung-Ereignis, Strukturansicht (Baum, Liste, Map, Gitter).
 
+SCHULMODUS ONLINE (Paket codeatlas.school.online, Beschreibung: docs/SCHULMODUS-ONLINE.md)
+Stand: Kern ohne Oberfläche; die Login-Oberfläche folgt. Gemeinsamer Speicher = privates GitHub-Repository je Klasse.
+[x] ClassStore mit GitHubStore (Contents API, sha-Konflikte, Blob-API >1 MB, 5-MB-Limit, deutsche Fehler,
+    Proxy-Systemeigenschaften, Basis-URL austauschbar) und FolderStore (Ordner, Tests/Offline).
+[x] Klassencode CA1-...-XXXX (Repo, Token, Fingerprint des Lehrkraft-Schlüssels, Prüfzeichen).
+[x] TeacherSetup (Token/Repo prüfen, Repo anlegen, Struktur, Lehrkraft-Schlüssel lokal passwortgeschützt),
+    Accounts (anlegen, Import, Reset, sperren, löschen, Zugangsblätter), Login mit PBKDF2, lokale Sperre.
+[x] OnlineBackend: Aufgaben veröffentlichen/zuweisen/zurücknehmen, Abgaben (verschlüsselt, signiert, Historie),
+    Rückmeldungen (verschlüsselt), Cache und Offline-Warteschlange. Test: checks/OnlineSchoolCheck.java (Mock-GitHub).
+[ ] Oberfläche (Klassencode eingeben, Login, Konten verwalten, Einrichtung) – offen.
+[ ] Echter Test gegen api.github.com (bisher nur Mock), Rate-Limit-Verhalten bei großen Klassen.
+[ ] Grenzen: Sicherheitsmodell beachten (Klassencode = Schreibzugriff auf das Repo, lokale Sperre, Zuweisung ohne Zugriffskontrolle).
+
 SCHULMODUS (Paket codeatlas.school, Schaltfläche „Schule“ in der Werkzeugleiste)
 Stand: vollständig offline/dateibasiert. Seitenpanel rechts im Hauptfenster.
 [x] Profil: Rolle (Lehrkraft / Schülerin, Schüler) und Name, gespeichert in
@@ -362,6 +375,7 @@ OFFEN
              mit Rücksprung, zehn neue Beispiele, StructuresCheck.
 07.12.2026 – Schulmodus offline umgesetzt (Rollen, Aufgaben, Tests, Abgaben,
              Rückgabe, lokales Backend, Prozess-Sandbox) und in --check geprüft.
+08.12.2026 – Schulmodus online: Konten, Klassencode und GitHub-Speicher (Kern), OnlineSchoolCheck.
 07.12.2026 – Editor-Paket: Mehrdatei-Projekte, Haltepunkte, Suchen/Ersetzen,
              Eingabe für System.in, deutsche Fehlererklärungen, Hell/Dunkel,
              Beamer-Skalierung, Tastenkürzel. Neue Tests ProjectCheck,

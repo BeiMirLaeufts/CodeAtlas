@@ -91,6 +91,17 @@ feedback/<id>/<user>.enc         Rückmeldung, an den Schüler verschlüsselt, v
 * Tokens und Passwörter stehen in keiner Meldung und keinem Log. Schlüsseldateien liegen passwortgeschützt unter `~/.codeatlas/school/`.
 * Dateigrenze: 5 MB je Datei; größere Dateien werden mit klarer Meldung abgelehnt.
 
+## Weitere Hinweise für die Oberfläche
+
+* Alle Methoden blockieren (Netzwerk, PBKDF2 ca. 0,1 bis 0,3 s je Konto): im Hintergrund-Thread aufrufen. Ein Klassenimport mit 30 Konten dauert einige Sekunden.
+* Listenimport (`Accounts.importList`): eine Zeile je Person, `Anzeigename[;Benutzername[;Startpasswort]]`, Trenner Semikolon oder Tabulator (Kommas gehören zum Namen); Kopfzeile wird erkannt. `ImportResult.problems()` enthält Hinweise je übersprungener Zeile.
+* `Assignment` (alle / bestimmte Benutzer) ist nur eine Sichtbarkeitsregel der App, keine Zugriffskontrolle: Die Schülerfassung jeder Aufgabe ist für alle mit Klassencode lesbar.
+* Abgaben liegen je Version in `submissions/<id>/<user>/<zeit>.casub.enc` (Historie bleibt erhalten).
+* Rückmeldungen sind zweifach verschlüsselt (an Schüler und Lehrkraft), damit die Lehrkraft sie auch von einem zweiten Rechner lesen kann.
+* Lokale Daten: `~/.codeatlas/school/keys/` (Lehrkraft-Schlüssel), `~/.codeatlas/school/online/<owner>_<repo>/<user>/` (Cache, Warteschlange `outbox/`, eigene Abgaben `submitted/`), `~/.codeatlas/school/attempts.json` (lokale Fehlversuche).
+* Test: `checks/OnlineSchoolCheck.java` (Mock der GitHub-Contents-API auf localhost); `Security.forTests()` setzt wenige PBKDF2-Iterationen.
+* Offen: echter Test gegen api.github.com, Oberfläche, Rate-Limit-Verhalten bei sehr großen Klassen.
+
 ## Token erstellen (Schritt für Schritt)
 
 1. GitHub → Profilbild → **Settings** → ganz unten **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
