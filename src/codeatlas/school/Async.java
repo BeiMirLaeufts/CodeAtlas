@@ -31,9 +31,16 @@ final class Async {
     /** Ein laufender Auftrag; {@link #cancel()} verwirft sein Ergebnis und unterbricht den Thread. */
     static final class Job {
         private SwingWorker<?, ?> worker;
+        private final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
 
         void cancel() {
             if (worker != null) worker.cancel(true);
+            close();
+        }
+
+        /** Zählt den Auftrag genau einmal als beendet (bei Ende oder Abbruch). */
+        private void close() {
+            if (open.compareAndSet(true, false)) RUNNING.decrementAndGet();
         }
 
         boolean cancelled() {
@@ -63,7 +70,7 @@ final class Async {
                         Thread.currentThread().interrupt();
                     }
                 } finally {
-                    RUNNING.decrementAndGet();
+                    job.close();
                 }
             }
         };
@@ -146,6 +153,7 @@ final class Async {
                 return false;
             }
             info(message);
+            progress = message;
             bar.setVisible(true);
             cancel.setVisible(true);
             job = Async.run(work, result -> {
@@ -163,8 +171,11 @@ final class Async {
             job = null;
             bar.setVisible(false);
             cancel.setVisible(false);
-            info("");
+            // Nur die eigene Fortschrittsmeldung wegnehmen, eine inzwischen gesetzte Fehlermeldung bleibt stehen.
+            if (text.getText().equals(progress)) info("");
         }
+
+        private String progress = "";
 
         void info(String message) {
             text.setForeground(Ui.MUTED);

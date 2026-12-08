@@ -31,6 +31,7 @@ public class Build {
                 test(classpath, "codeatlas.school.SchoolCheck");
                 test(classpath, "codeatlas.ui.SchoolWorkbenchCheck");
                 test(classpath, "codeatlas.school.online.OnlineSchoolCheck");
+                test(classpath, "codeatlas.school.OnlineSchoolUiCheck");
                 test(classpath, "ProjectCheck");
                 test(classpath, "codeatlas.ui.EditorCheck");
                 test(classpath, "codeatlas.ui.ProjectUiCheck");

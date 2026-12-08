@@ -132,6 +132,7 @@ final class OnlineTeacherView extends JPanel {
     private final Session session;
     private final OnlineBackend backend;
     private final Accounts accounts;
+    private final ClassAccess access;
     private final EvalCache cache;
     final Async.Busy busy = new Async.Busy();
     final JTabbedPane tabs = new JTabbedPane();
@@ -183,6 +184,7 @@ final class OnlineTeacherView extends JPanel {
         this.session = session;
         this.backend = session.backend();
         this.accounts = new Accounts(session);
+        this.access = access;
         this.cache = parent.cache();
         setBackground(Ui.PANEL);
         classPanel = new OnlineClassPanel(accounts, access, busy);
@@ -197,6 +199,10 @@ final class OnlineTeacherView extends JPanel {
         add(south, BorderLayout.SOUTH);
         classPanel.refresh();
         refreshTasks(null);
+    }
+
+    ClassAccess accessForTest() {
+        return access;
     }
 
     boolean running() {
@@ -386,10 +392,7 @@ final class OnlineTeacherView extends JPanel {
             backend.saveTask(task);
             if (!keepPublished) backend.unpublish(task.id());
             return task;
-        }, saved -> {
-            busy.ok(message);
-            refreshTasks(saved.id());
-        });
+        }, saved -> refreshTasks(saved.id(), () -> busy.ok(message)));
     }
 
     // ---- Veröffentlichen ----
@@ -477,11 +480,9 @@ final class OnlineTeacherView extends JPanel {
             backend.saveTask(updated);
             backend.assign(updated.id(), assignment);
             return updated;
-        }, saved -> {
-            busy.ok("Veröffentlicht für " + (assignment.all() ? "alle" : assignment.users().size() + " ausgewählte Personen")
-                    + (dueValue.isEmpty() ? "." : " mit Frist " + dueValue + "."));
-            refreshTasks(saved.id());
-        });
+        }, saved -> refreshTasks(saved.id(), () -> busy.ok("Veröffentlicht für "
+                + (assignment.all() ? "alle" : assignment.users().size() + " ausgewählte Personen")
+                + (dueValue.isEmpty() ? "." : " mit Frist " + dueValue + "."))));
     }
 
     private void askUnpublish() {
@@ -497,10 +498,7 @@ final class OnlineTeacherView extends JPanel {
         busy.run("Aufgabe wird zurückgezogen …", () -> {
             backend.unpublish(id);
             return id;
-        }, done -> {
-            busy.ok("Die Aufgabe ist zurückgezogen (jetzt ein Entwurf).");
-            refreshTasks(id);
-        });
+        }, done -> refreshTasks(id, () -> busy.ok("Die Aufgabe ist zurückgezogen (jetzt ein Entwurf).")));
     }
 
     private void askDelete() {
@@ -516,10 +514,7 @@ final class OnlineTeacherView extends JPanel {
         busy.run("Aufgabe wird gelöscht …", () -> {
             backend.deleteTask(id);
             return id;
-        }, done -> {
-            busy.ok("Aufgabe gelöscht.");
-            refreshTasks(null);
-        });
+        }, done -> refreshTasks(null, () -> busy.ok("Aufgabe gelöscht.")));
     }
 
     /** Liest ein .catask-Paket und speichert es als Entwurf (vollständige eigene Aufgaben bleiben unverändert). */
@@ -533,11 +528,8 @@ final class OnlineTeacherView extends JPanel {
             backend.saveTask(task);
             backend.unpublish(task.id());
             return new Object[]{task, Boolean.TRUE};
-        }, result -> {
-            busy.ok(result[1] == Boolean.TRUE ? "Aufgabe importiert (Entwurf)."
-                    : "Dieses Paket ist die Schülerfassung einer Aufgabe, die Sie schon haben; Ihre vollständige Aufgabe bleibt unverändert.");
-            refreshTasks(((Task) result[0]).id());
-        });
+        }, result -> refreshTasks(((Task) result[0]).id(), () -> busy.ok(result[1] == Boolean.TRUE ? "Aufgabe importiert (Entwurf)."
+                : "Dieses Paket ist die Schülerfassung einer Aufgabe, die Sie schon haben; Ihre vollständige Aufgabe bleibt unverändert.")));
     }
 
     private void tryTests() {

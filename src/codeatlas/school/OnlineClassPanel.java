@@ -207,7 +207,7 @@ final class OnlineClassPanel extends JPanel {
         busy.run("Konto wird angelegt …", () -> accounts.create(name, user.isBlank() ? null : user.strip(),
                 startPassword.isEmpty() ? null : startPassword), created -> {
             showSheets(List.of(created));
-            refresh();
+            refresh(() -> busy.ok("Konto \"" + created.user() + "\" angelegt. Das Startpasswort war nur im Zugangsblatt sichtbar."));
         });
     }
 
@@ -217,7 +217,7 @@ final class OnlineClassPanel extends JPanel {
                 "Passwort zurücksetzen", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         busy.run("Passwort wird zurückgesetzt …", () -> accounts.resetPassword(user), created -> {
             showSheets(List.of(created));
-            refresh();
+            refresh(() -> busy.ok("Neues Startpasswort für \"" + user + "\" gesetzt (nur im Zugangsblatt sichtbar)."));
         });
     }
 
@@ -226,8 +226,7 @@ final class OnlineClassPanel extends JPanel {
             accounts.setDisabled(user, disabled);
             return Boolean.TRUE;
         }, done -> {
-            busy.ok(disabled ? "Konto \"" + user + "\" ist gesperrt." : "Konto \"" + user + "\" ist wieder frei.");
-            refresh(() -> { });
+            refresh(() -> busy.ok(disabled ? "Konto \"" + user + "\" ist gesperrt." : "Konto \"" + user + "\" ist wieder frei."));
         });
     }
 
@@ -246,8 +245,7 @@ final class OnlineClassPanel extends JPanel {
             accounts.delete(user);
             return Boolean.TRUE;
         }, done -> {
-            busy.ok("Konto \"" + user + "\" wurde gelöscht.");
-            refresh(() -> { });
+            refresh(() -> busy.ok("Konto \"" + user + "\" wurde gelöscht."));
         });
     }
 
@@ -387,14 +385,15 @@ final class OnlineClassPanel extends JPanel {
     /** Importiert die Liste (im Hintergrund) und zeigt danach die Zugangsblätter und eventuelle Fehlerzeilen. */
     void importText(String text) {
         busy.run("Konten werden angelegt (das dauert ca. eine Sekunde je Konto) …", () -> accounts.importList(text), result -> {
-            if (!result.problems().isEmpty()) {
-                busy.error(result.created().size() + " Konten angelegt, " + result.problems().size() + " Zeilen übersprungen:\n"
-                        + String.join("\n", result.problems()));
-            } else {
-                busy.ok(result.created().size() + " Konten angelegt.");
-            }
             if (!result.created().isEmpty()) showSheets(result.created());
-            refresh(() -> { });
+            refresh(() -> {
+                if (!result.problems().isEmpty()) {
+                    busy.error(result.created().size() + " Konten angelegt, " + result.problems().size() + " Zeilen übersprungen:\n"
+                            + String.join("\n", result.problems()));
+                } else {
+                    busy.ok(result.created().size() + " Konten angelegt.");
+                }
+            });
         });
     }
 

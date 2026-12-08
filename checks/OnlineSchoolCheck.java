@@ -53,35 +53,37 @@ public class OnlineSchoolCheck {
     // ------------------------------------------------------------------ Mock
 
     /** GitHub-Contents-API im Speicher. */
-    static final class MockGitHub {
-        final Map<String, byte[]> files = new TreeMap<>();
-        final Map<String, String> shas = new java.util.HashMap<>();
+    public static final class MockGitHub {
+        public final Map<String, byte[]> files = new TreeMap<>();
+        public final Map<String, String> shas = new java.util.HashMap<>();
         final AtomicInteger conflictNext = new AtomicInteger();
         volatile boolean rateLimit;
-        volatile boolean publicRepo;
+        public volatile boolean publicRepo;
         volatile boolean readOnly;
-        volatile String validToken = TOKEN;
-        final AtomicInteger requests = new AtomicInteger();
+        public volatile String validToken = TOKEN;
+        /** Künstliche Antwortverzögerung je Anfrage (für Tests, ob die Oberfläche währenddessen reagiert). */
+        public volatile int delayMs;
+        public final AtomicInteger requests = new AtomicInteger();
         final List<String> commits = new ArrayList<>();
         private HttpServer server;
         int port;
 
-        void start() throws IOException {
+        public void start() throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
             server.createContext("/", this::handle);
             server.start();
             port = server.getAddress().getPort();
         }
 
-        void stop() {
+        public void stop() {
             server.stop(0);
         }
 
-        String url() {
+        public String url() {
             return "http://127.0.0.1:" + port;
         }
 
-        static String gitSha(byte[] data) {
+        public static String gitSha(byte[] data) {
             try {
                 MessageDigest digest = MessageDigest.getInstance("SHA-1");
                 digest.update(("blob " + data.length + "\0").getBytes(StandardCharsets.UTF_8));
@@ -105,6 +107,13 @@ public class OnlineSchoolCheck {
 
         private synchronized void handle(HttpExchange exchange) throws IOException {
             requests.incrementAndGet();
+            if (delayMs > 0) {
+                try {
+                    Thread.sleep(delayMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             String method = exchange.getRequestMethod();
             String path = exchange.getRequestURI().getPath();
             String auth = exchange.getRequestHeaders().getFirst("Authorization");
@@ -215,7 +224,7 @@ public class OnlineSchoolCheck {
         }
 
         /** Alle Dateien des Repositorys als lesbarer Text, auch ZIP-Inhalte entpackt, plus Pfade und Commit-Texte. */
-        String everything() throws IOException {
+        public String everything() throws IOException {
             var all = new StringBuilder();
             for (var entry : files.entrySet()) {
                 all.append(entry.getKey()).append('\n').append(new String(entry.getValue(), StandardCharsets.ISO_8859_1)).append('\n');
