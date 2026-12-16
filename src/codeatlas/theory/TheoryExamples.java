@@ -88,6 +88,79 @@ public final class TheoryExamples {
                         F -> (E) | a
                         """, "a+a*a", "Die Ebenen E, T, F erzwingen Punkt-vor-Strich: Es gibt nur noch einen Baum."),
 
+                new Example(Modul.KELLER, "aⁿbⁿ (deterministisch)", """
+                        Zustände: s, q0, q1, f
+                        Start: s
+                        Kellerstart: #
+                        Akzeptierend: s, f
+                        s -a, # / A#-> q0
+                        q0 -a, A / AA-> q0
+                        q0 -b, A / ε-> q1
+                        q1 -b, A / ε-> q1
+                        q1 -ε, # / #-> f
+                        Position s 70 150
+                        Position q0 260 150
+                        Position q1 450 150
+                        Position f 640 150
+                        """, "aaabbb",
+                        "Jedes a legt ein A in den Keller, jedes b nimmt eins heraus. Liegt am Ende wieder # oben, ist alles aufgegangen. Teste aaabb."),
+                new Example(Modul.KELLER, "Klammerausdrücke", """
+                        Zustände: q, f
+                        Start: q
+                        Kellerstart: #
+                        Akzeptierend: f
+                        q -(, # / K#-> q
+                        q -(, K / KK-> q
+                        q -), K / ε-> q
+                        q -ε, # / #-> f
+                        Position q 160 170
+                        Position f 420 170
+                        """, "(()())",
+                        "Der Keller zählt die offenen Klammern. Teste »())(«: Bei der zweiten ) liegt # oben – kein Übergang, Sackgasse."),
+                new Example(Modul.KELLER, "Palindrome mit Mittelzeichen c", """
+                        Zustände: q0, q1, q2
+                        Start: q0
+                        Kellerstart: #
+                        Akzeptierend: q2
+                        q0 -a, # / A#-> q0
+                        q0 -a, A / AA-> q0
+                        q0 -a, B / AB-> q0
+                        q0 -b, # / B#-> q0
+                        q0 -b, A / BA-> q0
+                        q0 -b, B / BB-> q0
+                        q0 -c, # / #-> q1
+                        q0 -c, A / A-> q1
+                        q0 -c, B / B-> q1
+                        q1 -a, A / ε-> q1
+                        q1 -b, B / ε-> q1
+                        q1 -ε, # / #-> q2
+                        Position q0 110 170
+                        Position q1 380 170
+                        Position q2 620 170
+                        """, "abcba",
+                        "Bis zum c wird die erste Hälfte gestapelt, danach rückwärts verglichen. Das c markiert die Mitte – deshalb geht es deterministisch."),
+                new Example(Modul.KELLER, "Palindrome gerader Länge (NKA)", """
+                        Zustände: q0, q1, q2
+                        Start: q0
+                        Kellerstart: #
+                        Akzeptierend: q2
+                        q0 -a, # / A#-> q0
+                        q0 -a, A / AA-> q0
+                        q0 -a, B / AB-> q0
+                        q0 -b, # / B#-> q0
+                        q0 -b, A / BA-> q0
+                        q0 -b, B / BB-> q0
+                        q0 -ε, # / #-> q1
+                        q0 -ε, A / A-> q1
+                        q0 -ε, B / B-> q1
+                        q1 -a, A / ε-> q1
+                        q1 -b, B / ε-> q1
+                        q1 -ε, # / #-> q2
+                        Position q0 110 170
+                        Position q1 380 170
+                        Position q2 620 170
+                        """, "abba",
+                        "Ohne Mittelzeichen muss der Automat die Mitte »raten«: Reiter »Konfigurationen« zeigt alle Äste. Nur einer führt zum Endzustand."),
                 new Example(Modul.TURING, "Binärzähler (+1)", """
                         # Läuft ans Ende, dann von rechts mit Übertrag zurück
                         Start: q0

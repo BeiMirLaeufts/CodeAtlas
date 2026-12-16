@@ -4,6 +4,7 @@ import codeatlas.theory.Glossary;
 import codeatlas.theory.Grammar;
 import codeatlas.theory.Modul;
 import codeatlas.theory.Progress;
+import codeatlas.theory.PushdownAutomaton;
 import codeatlas.theory.Regex;
 import codeatlas.theory.Tasks;
 import codeatlas.theory.TheoryExamples;
@@ -23,11 +24,12 @@ public class TheoryCheck {
         automata();
         regex();
         grammar();
+        pushdown();
         turing();
         complexity();
         tasks();
         examplesAndPersistence();
-        System.out.println("OK — Theorie-Logik: " + checks + " Prüfungen (Automaten, NEA→DEA, Minimierung, Regex/Thompson, CYK, Ableitungen, Turingmaschinen, Zähler, Aufgaben, Fortschritt).");
+        System.out.println("OK — Theorie-Logik: " + checks + " Prüfungen (Automaten, NEA→DEA, Minimierung, Regex/Thompson, CYK, Ableitungen, Kellerautomaten, Turingmaschinen, Zähler, Aufgaben, Fortschritt).");
     }
 
     private static Automaton example(Modul module, int index) {
@@ -323,6 +325,122 @@ public class TheoryCheck {
         } finally {
             Files.deleteIfExists(file);
         }
+    }
+
+    private static void pushdown() {
+        // aⁿbⁿ deterministisch
+        var anbn = PushdownAutomaton.fromText(TheoryExamples.forModule(Modul.KELLER).get(0).text());
+        check(anbn.isDeterministic(), "aⁿbⁿ-Beispiel ist deterministisch");
+        for (String w : List.of("", "ab", "aabb", "aaabbb")) check(anbn.accepts(w), "aⁿbⁿ akzeptiert " + w);
+        for (String w : List.of("a", "b", "ba", "aab", "abb", "abab", "aabbb")) check(!anbn.accepts(w), "aⁿbⁿ lehnt ab " + w);
+        var run = anbn.run("aabb");
+        check(run.accepted() && run.path().size() == 6, "Konfigurationsfolge aabb: " + run.path().size());
+        check(run.path().get(2).config().stack().equals("AA#") && run.path().get(2).config().show("aabb").equals("(q0, bb, AA#)"),
+                "Keller nach aa: " + run.path().get(2).config());
+        check(run.path().getLast().via().input() == PushdownAutomaton.EPS, "Letzter Schritt ist ε-Übergang");
+        // ε-Übergänge, die den Keller wachsen lassen: Suche muss enden und »unsicher« melden.
+        var loop = PushdownAutomaton.fromText("Start: q\nKellerstart: #\nAkzeptierend: f\nq -ε, # / X#-> q\nq -ε, X / XX-> q\nq -b, X / X-> f\n");
+        var loopRun = loop.run("a");
+        check(!loopRun.accepted() && loopRun.limitHit(), "ε-Schleife endet mit Grenze");
+        check(loop.verdict("a") == PushdownAutomaton.Verdict.UNSICHER && loop.verdict("b") == PushdownAutomaton.Verdict.AKZEPTIERT,
+                "Urteil bei ε-Schleife");
+        // Nichtdeterminismus: gerade Palindrome mit geratener Mitte
+        var pal = PushdownAutomaton.fromText(TheoryExamples.forModule(Modul.KELLER).get(3).text());
+        check(!pal.isDeterministic(), "wwᴿ ist nichtdeterministisch");
+        for (String w : Tasks_words("ab", 8)) {
+            boolean even = w.length() % 2 == 0 && new StringBuilder(w).reverse().toString().equals(w);
+            check(pal.accepts(w) == even, "wwᴿ bei " + w);
+        }
+        var palRun = pal.run("abba");
+        check(palRun.nodes().size() > palRun.path().size() && palRun.level(1).size() >= 2, "Konfigurationsbaum verzweigt");
+        for (int i = 1; i < palRun.path().size(); i++) {
+            check(palRun.path().get(i).parent() == palRun.path().get(i - 1).id(), "Pfad ist zusammenhängend");
+        }
+        // Klammern und wcwᴿ
+        var paren = PushdownAutomaton.fromText(TheoryExamples.forModule(Modul.KELLER).get(1).text());
+        check(paren.accepts("(()())") && paren.accepts("") && !paren.accepts("())(") && !paren.accepts("(("), "Klammern");
+        var mid = PushdownAutomaton.fromText(TheoryExamples.forModule(Modul.KELLER).get(2).text());
+        check(mid.isDeterministic() && mid.accepts("abcba") && mid.accepts("c") && !mid.accepts("abcab") && !mid.accepts("ab"), "wcwᴿ");
+        // Textformat: Hin und zurück, Fehler
+        var copy = PushdownAutomaton.fromText(anbn.toText());
+        check(copy.toText().equals(anbn.toText()) && copy.stackStart() == '#', "Textformat stabil");
+        check(anbn.toText().contains("q0 -b, A / ε-> q1"), "Übergang im Text " + anbn.toText());
+        var other = PushdownAutomaton.fromText("Start: p\nKellerstart: Z\nAkzeptierend: p\np -eps, Z / eps-> p\n");
+        check(other.stackStart() == 'Z' && other.transitions().getFirst().push().isEmpty(), "eps-Schreibweise");
+        expectError(() -> PushdownAutomaton.fromText("Start: q\nq -a, # A#-> q\n"), "Schrägstrich fehlt");
+        expectError(() -> PushdownAutomaton.fromText("Start: q\nq -ab, # / #-> q\n"), "zwei Eingabezeichen");
+        expectError(() -> PushdownAutomaton.fromText("Start: q\nq -a, ε / #-> q\n"), "ε als Kellersymbol");
+        expectError(() -> PushdownAutomaton.fromText("q -a, # / #-> q\n"), "kein Start");
+        // Aufgaben: Musterlösungen bestehen, falsche Lösungen bekommen ein Gegenbeispiel
+        var anb2n = """
+                Start: s
+                Kellerstart: #
+                Akzeptierend: s, f
+                s -a, # / AA#-> p
+                p -a, A / AAA-> p
+                p -b, A / ε-> r
+                r -b, A / ε-> r
+                r -ε, # / #-> f
+                """;
+        var ok = Tasks.byId("kel-anb2n").check(anb2n);
+        check(ok.ok() && ok.message().contains("bis Länge 9") && ok.message().contains("kein Beweis"), "aⁿb²ⁿ gelöst: " + ok.message());
+        var wrong = Tasks.byId("kel-anb2n").check(anbn.toText());
+        check(!wrong.ok() && wrong.message().contains("Gegenbeispiel: »ab«"), "aⁿbⁿ statt aⁿb²ⁿ: " + wrong.message());
+        var equal = """
+                Start: q
+                Kellerstart: #
+                Akzeptierend: f
+                q -a, # / A#-> q
+                q -a, A / AA-> q
+                q -a, B / ε-> q
+                q -b, # / B#-> q
+                q -b, B / BB-> q
+                q -b, A / ε-> q
+                q -ε, # / #-> f
+                """;
+        check(Tasks.byId("kel-gleich").check(equal).ok(), "Gleich viele a und b: " + Tasks.byId("kel-gleich").check(equal).message());
+        var ambn = """
+                Start: q
+                Kellerstart: #
+                Akzeptierend: f
+                q -a, # / A#-> q
+                q -a, A / AA-> q
+                q -ε, # / #-> f
+                q -ε, A / A-> p
+                p -b, A / ε-> p
+                p -ε, A / A-> f
+                p -ε, # / #-> f
+                """;
+        check(Tasks.byId("kel-ambn").check(ambn).ok(), "aᵐbⁿ: " + Tasks.byId("kel-ambn").check(ambn).message());
+        var brackets = """
+                Start: q
+                Kellerstart: #
+                Akzeptierend: f
+                q -(, # / R#-> q
+                q -(, R / RR-> q
+                q -(, E / RE-> q
+                q -[, # / E#-> q
+                q -[, R / ER-> q
+                q -[, E / EE-> q
+                q -), R / ε-> q
+                q -], E / ε-> q
+                q -ε, # / #-> f
+                """;
+        check(Tasks.byId("kel-zwei-klammern").check(brackets).ok(), "Zwei Klammersorten");
+        check(!Tasks.byId("kel-zwei-klammern").check(paren.toText()).ok(), "Eine Klammersorte reicht nicht");
+        check(Tasks.byId("kel-gleich").check("Start: q\nKellerstart: #\nAkzeptierend: f\nq -ε, # / X#-> q\nq -ε, X / XX-> q\n")
+                .message().contains("brach die Simulation ab"), "ε-Schleife in Aufgabe gemeldet");
+        check(Glossary.all().stream().filter(t -> t.module() == Modul.KELLER).count() >= 5, "Glossar Kellerautomaten");
+    }
+
+    private static List<String> Tasks_words(String alphabet, int max) {
+        var out = new ArrayList<String>();
+        out.add("");
+        for (int i = 0; i < out.size(); i++) {
+            String w = out.get(i);
+            if (w.length() < max) for (char c : alphabet.toCharArray()) out.add(w + c);
+        }
+        return out;
     }
 
     private static void expectError(Runnable action, String what) {

@@ -12,7 +12,7 @@ public final class Tasks {
     public record Feedback(boolean ok, String message) {}
 
     /** Was die Lernenden abgeben: ein Modelltext oder eine Zahl. */
-    public enum Input { AUTOMAT, REGEX, GRAMMATIK, TURING, ZAHL }
+    public enum Input { AUTOMAT, REGEX, GRAMMATIK, KELLER, TURING, ZAHL }
 
     public record Task(String id, Modul module, String title, String text, String hint, Input input,
                        Function<String, Feedback> check) {
@@ -221,6 +221,48 @@ public final class Tasks {
         });
     }
 
+    static final String OK_KELLER = " Das ist ein Test, kein Beweis: Bei längeren Wörtern könnte noch ein Unterschied auftreten.";
+
+    /** Kellerautomaten-Aufgabe: Vergleich an allen Wörtern bis maxLen (ehrlich als Test, nicht als Beweis). */
+    private static Task pushdown(String id, String title, String text, String hint, String alphabet, int maxLen,
+                                 Predicate<String> expected) {
+        return new Task(id, Modul.KELLER, title, text, hint, Input.KELLER, submission -> {
+            PushdownAutomaton a = PushdownAutomaton.fromText(submission);
+            String problem = a.problem(alphabetSet(alphabet));
+            if (problem != null) return new Feedback(false, problem);
+            for (String w : words(alphabet, maxLen)) {
+                var verdict = a.verdict(w);
+                if (verdict == PushdownAutomaton.Verdict.UNSICHER) {
+                    return new Feedback(false, "Bei " + show(w) + " brach die Simulation ab: Der Keller wächst durch ε-Übergänge "
+                            + "immer weiter (oder es gibt zu viele Konfigurationen). Prüfe deine ε-Übergänge.");
+                }
+                boolean does = verdict == PushdownAutomaton.Verdict.AKZEPTIERT;
+                boolean should = expected.test(w);
+                if (does != should) {
+                    return new Feedback(false, "Gegenbeispiel: " + show(w) + " sollte " + (should ? "akzeptiert" : "abgelehnt")
+                            + " werden, wird aber " + (does ? "akzeptiert" : "abgelehnt")
+                            + ". (Gib es in die Simulation ein und verfolge die Konfigurationen.)");
+                }
+            }
+            return new Feedback(true, "Richtig – geprüft an allen Wörtern bis Länge " + maxLen + "." + OK_KELLER);
+        });
+    }
+
+    /** Korrekt geschachtelte Klammern aus () und []. */
+    static boolean nested(String w) {
+        var stack = new StringBuilder();
+        for (char c : w.toCharArray()) {
+            if (c == '(' || c == '[') stack.append(c);
+            else {
+                if (stack.isEmpty()) return false;
+                char open = stack.charAt(stack.length() - 1);
+                if ((c == ')') != (open == '(')) return false;
+                stack.setLength(stack.length() - 1);
+            }
+        }
+        return stack.isEmpty();
+    }
+
     private static List<Task> build() {
         var t = new ArrayList<Task>();
         t.add(automaton("auto-gerade0", "Gerade viele Nullen",
@@ -307,6 +349,29 @@ public final class Tasks {
             }
             return new Feedback(true, "Richtig – geprüft an allen Eingaben bis Länge 8 (ein Test, kein Beweis).");
         }));
+
+        t.add(pushdown("kel-anb2n", "aⁿb²ⁿ",
+                "Baue einen Kellerautomaten für alle Wörter aⁿb²ⁿ mit n ≥ 0 (auf n a folgen doppelt so viele b), z. B. ε, abb, aabbbb.",
+                "Lege für jedes a zwei Symbole in den Keller (a, A / AAA) und nimm für jedes b eines heraus.",
+                "ab", 9, w -> {
+                    int n = w.indexOf('b') < 0 ? w.length() : w.indexOf('b');
+                    return w.equals("a".repeat(n) + "b".repeat(w.length() - n)) && w.length() - n == 2 * n;
+                }));
+        t.add(pushdown("kel-gleich", "Gleich viele a und b",
+                "Baue einen Kellerautomaten für alle Wörter über {a,b}, die gleich viele a wie b enthalten (in beliebiger Reihenfolge), z. B. ε, ab, ba, abba.",
+                "Der Keller speichert den Überschuss: liegt oben A und kommt ein b, wird ein A entfernt; sonst wird gestapelt.",
+                "ab", 8, w -> w.chars().filter(c -> c == 'a').count() * 2 == w.length()));
+        t.add(pushdown("kel-ambn", "Erst a, dann höchstens so viele b",
+                "Baue einen Kellerautomaten für alle Wörter aus erst m-mal a und dann n-mal b mit m ≥ n ≥ 0, z. B. ε, a, aab, aabb – aber nicht abb oder ba.",
+                "Wie bei aⁿbⁿ – aber am Ende dürfen noch A im Keller liegen. Ein ε-Übergang in den Endzustand hilft.",
+                "ab", 9, w -> {
+                    int m = w.indexOf('b') < 0 ? w.length() : w.indexOf('b');
+                    return w.substring(m).chars().allMatch(c -> c == 'b') && m >= w.length() - m;
+                }));
+        t.add(pushdown("kel-zwei-klammern", "Zwei Klammersorten",
+                "Baue einen Kellerautomaten für korrekt geschachtelte Klammerausdrücke aus ( ) und [ ], z. B. ε, ([]), []().",
+                "Jede öffnende Klammer kommt als eigenes Symbol in den Keller. Eine schließende passt nur, wenn oben das passende Symbol liegt.",
+                "()[]", 6, Tasks::nested));
 
         t.add(numeric("komp-linear", Modul.KOMPLEXITAET, "Lineare Suche",
                 "Wie viele Vergleiche braucht die lineare Suche im schlechtesten Fall (Element fehlt) bei n = 1000? Miss es im Experiment.",

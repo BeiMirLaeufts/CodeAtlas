@@ -12,6 +12,7 @@ public final class TheoryPane extends JPanel {
     private final AutomatonPanel automata;
     private final RegexPanel regex;
     private final GrammarPanel grammar;
+    private final PushdownPanel pushdown;
     private final TuringPanel turing;
     private final ComplexityPanel complexity;
     private final Progress progress;
@@ -29,6 +30,7 @@ public final class TheoryPane extends JPanel {
         automata = new AutomatonPanel(progress, changed);
         regex = new RegexPanel(progress, changed);
         grammar = new GrammarPanel(progress, changed);
+        pushdown = new PushdownPanel(progress, changed);
         turing = new TuringPanel(progress, changed);
         complexity = new ComplexityPanel(progress, changed);
         tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
@@ -36,8 +38,9 @@ public final class TheoryPane extends JPanel {
         tabs.addTab("1 Automaten", automata);
         tabs.addTab("2 Reguläre Ausdrücke", regex);
         tabs.addTab("3 Grammatiken", grammar);
-        tabs.addTab("4 Turingmaschinen", turing);
-        tabs.addTab("5 Komplexität", complexity);
+        tabs.addTab("4 Kellerautomaten", pushdown);
+        tabs.addTab("5 Turingmaschinen", turing);
+        tabs.addTab("6 Komplexität", complexity);
         tabs.addTab("Glossar", LearnPanel.glossary());
         add(tabs, BorderLayout.CENTER);
     }
@@ -52,6 +55,7 @@ public final class TheoryPane extends JPanel {
     AutomatonPanel automata() { return automata; }
     RegexPanel regex() { return regex; }
     GrammarPanel grammar() { return grammar; }
+    PushdownPanel pushdown() { return pushdown; }
     TuringPanel turing() { return turing; }
     ComplexityPanel complexity() { return complexity; }
     Progress progress() { return progress; }

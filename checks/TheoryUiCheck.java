@@ -38,7 +38,7 @@ public class TheoryUiCheck {
         } finally {
             Files.deleteIfExists(file);
         }
-        System.out.println("OK — Theorie-Oberfläche: " + checks + " Prüfungen (Tabs, Automaten bauen und simulieren, NEA→DEA, Minimierung, Regex, Grammatik/Baum/Mehrdeutigkeit, Turingmaschine, Komplexität, Aufgabenrückmeldung, Fortschritt).");
+        System.out.println("OK — Theorie-Oberfläche: " + checks + " Prüfungen (Tabs, Automaten bauen und simulieren, NEA→DEA, Minimierung, Regex, Grammatik/Baum/Mehrdeutigkeit, Kellerautomat (Keller, Konfigurationsbaum, Bauen), Turingmaschine, Komplexität, Aufgabenrückmeldung, Fortschritt).");
         System.exit(0);
     }
 
@@ -48,7 +48,7 @@ public class TheoryUiCheck {
         var pane = new TheoryPane(progress);
         pane.setSize(1380, 810);
         layoutAll(pane);
-        check(pane.tabs().getTabCount() == 7, "Lernpfad, 5 Module und Glossar als Tabs");
+        check(pane.tabs().getTabCount() == 8, "Lernpfad, 6 Module und Glossar als Tabs");
 
         // ---- Automaten ----
         var automata = pane.automata();
@@ -187,6 +187,69 @@ public class TheoryUiCheck {
         layoutAll(pane);
         paint(pane, screenshots, "3-grammatik.png");
 
+        // ---- Kellerautomaten ----
+        var pda = pane.pushdown();
+        check(pda.automaton().isDeterministic() && pda.automaton().states().size() == 4, "aⁿbⁿ-Beispiel geladen");
+        pda.wordField().setText("aabb");
+        check(pda.run().accepted() && pda.timeline().last() == 5, "Lauf aabb: " + pda.timeline().last());
+        pda.timeline().go(2);
+        check(pda.stackView().stack().equals("AA#") && pda.statusLabel().getText().contains("(q0, bb, AA#)"),
+                "Keller nach aa: " + pda.statusLabel().getText());
+        check(pda.sequenceArea().getText().contains("▶ ⊢ (q0, bb, AA#)"), "Konfigurationsfolge markiert");
+        pane.tabs().setSelectedIndex(4);
+        layoutAll(pane);
+        paint(pane, screenshots, "4-keller-schritt.png");
+        pda.timeline().go(pda.timeline().last());
+        check(pda.statusLabel().getText().contains("akzeptiert ✓"), pda.statusLabel().getText());
+        pda.wordField().setText("aab");
+        pda.timeline().go(pda.timeline().last());
+        check(pda.statusLabel().getText().contains("verworfen ✗"), "aab verworfen: " + pda.statusLabel().getText());
+        // Nichtdeterministisches Beispiel: Konfigurationsbaum
+        pda.examples().setSelectedIndex(3);
+        check(!pda.automaton().isDeterministic(), "wwᴿ ist NKA");
+        pda.wordField().setText("abba");
+        check(pda.run().accepted() && pda.treeArea().getText().contains("✓ akzeptiert") && pda.treeArea().getText().contains("✗"),
+                "Konfigurationsbaum: " + pda.treeArea().getText());
+        pda.selectTab(1);
+        pda.timeline().go(3);
+        layoutAll(pane);
+        paint(pane, screenshots, "4-keller-baum.png");
+        // Bauen per Maus: Zustände, Übergang mit Beschriftung »a, X / YX«
+        button(pda, "Neu").doClick();
+        var pcanvas = pda.canvas();
+        pcanvas.setTool(AutomatonCanvas.Tool.ZUSTAND);
+        mouse(pcanvas, MouseEvent.MOUSE_PRESSED, 80, 80);
+        mouse(pcanvas, MouseEvent.MOUSE_PRESSED, 300, 80);
+        check(pda.automaton().states().size() == 2, "Zwei Zustände gebaut");
+        pcanvas.setTool(AutomatonCanvas.Tool.UEBERGANG);
+        AutomatonCanvas.symbolPrompt = (parent, question) -> question.contains("a, # / A#") ? "a, # / A#; ε, # / #" : null;
+        mouse(pcanvas, MouseEvent.MOUSE_PRESSED, 80, 80);
+        mouse(pcanvas, MouseEvent.MOUSE_DRAGGED, 200, 80);
+        mouse(pcanvas, MouseEvent.MOUSE_RELEASED, 300, 80);
+        check(pda.automaton().transitions().size() == 2 && pda.automaton().transitions().getFirst().push().equals("A#"),
+                "Übergänge per Maus: " + pda.automaton().transitions());
+        var errors = new java.util.ArrayList<String>();
+        AutomatonCanvas.errorSink = (parent, message) -> errors.add(message);
+        AutomatonCanvas.symbolPrompt = (parent, question) -> "a # A#";
+        mouse(pcanvas, MouseEvent.MOUSE_PRESSED, 80, 80);
+        mouse(pcanvas, MouseEvent.MOUSE_RELEASED, 300, 80);
+        check(errors.size() == 1 && errors.getFirst().contains("a, X / YX"), "Fehlerhafte Beschriftung gemeldet: " + errors);
+        pcanvas.setTool(AutomatonCanvas.Tool.ENDZUSTAND);
+        mouse(pcanvas, MouseEvent.MOUSE_PRESSED, 300, 80);
+        pcanvas.setTool(AutomatonCanvas.Tool.VERSCHIEBEN);
+        pda.wordField().setText("a");
+        check(pda.run().accepted(), "Selbstgebauter Kellerautomat akzeptiert a");
+        // Aufgabe mit Rückmeldung
+        pda.tasks().select("kel-anb2n");
+        button(pda.tasks(), "Mein Modell prüfen").doClick();
+        check(pda.tasks().feedbackText().contains("Gegenbeispiel"), "Kelleraufgabe: " + pda.tasks().feedbackText());
+        pda.examples().setSelectedIndex(0);
+        pda.selectTab(3);
+        layoutAll(pane);
+        paint(pane, screenshots, "4-keller-aufgaben.png");
+        pda.selectTab(0);
+        pda.timeline().go(3);
+
         // ---- Turingmaschine ----
         var turing = pane.turing();
         turing.inputField().setText("1011");
@@ -195,7 +258,7 @@ public class TheoryUiCheck {
         check(turing.statusLabel().getText().contains("»1100«"), "Binärzähler: " + turing.statusLabel().getText());
         check(turing.table().getRowCount() == 6, "Übergangstabelle gefüllt");
         turing.timeline().go(3);
-        pane.tabs().setSelectedIndex(4);
+        pane.tabs().setSelectedIndex(5);
         layoutAll(pane);
         check(turing.table().getSelectedRow() >= 0, "Angewendete Regel markiert");
         paint(pane, screenshots, "4-turing-schritt.png");
@@ -211,7 +274,7 @@ public class TheoryUiCheck {
         turing.tasks().select("tm-a-zu-b");
         button(turing.tasks(), "Mein Modell prüfen").doClick();
         check(turing.tasks().feedbackText().contains("Gegenbeispiel"), "TM-Gegenbeispiel: " + turing.tasks().feedbackText());
-        pane.tabs().setSelectedIndex(4);
+        pane.tabs().setSelectedIndex(5);
         layoutAll(pane);
         paint(pane, screenshots, "4-turing.png");
 
@@ -230,7 +293,7 @@ public class TheoryUiCheck {
         findField(complexity.tasks()).setText("1000");
         button(complexity.tasks(), "Antwort prüfen").doClick();
         check(complexity.tasks().feedbackText().startsWith("✓"), "Zahlenaufgabe: " + complexity.tasks().feedbackText());
-        pane.tabs().setSelectedIndex(5);
+        pane.tabs().setSelectedIndex(6);
         layoutAll(pane);
         paint(pane, screenshots, "5-komplexitaet.png");
         check(complexity.chart().drawnCurves == 4, "Diagramm zeichnet gewählte Kurven");
@@ -240,7 +303,7 @@ public class TheoryUiCheck {
         layoutAll(pane);
         check(pane.learn().overallLabel().getText().contains("3 von"), "Gesamtfortschritt: " + pane.learn().overallLabel().getText());
         paint(pane, screenshots, "0-lernpfad.png");
-        pane.tabs().setSelectedIndex(6);
+        pane.tabs().setSelectedIndex(7);
         layoutAll(pane);
         paint(pane, screenshots, "6-glossar.png");
         check(TheoryExamples.forModule(Modul.TURING).size() == 3, "Beispiele vorhanden");

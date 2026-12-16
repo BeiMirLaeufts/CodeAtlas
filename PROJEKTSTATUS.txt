@@ -168,15 +168,26 @@ Oberfläche in codeatlas.ui (TheoryPane, *Panel, AutomatonCanvas, TheoryUi).
 [x] Kontextfreie Grammatiken: Links-/Rechtsableitung Schritt für Schritt,
     wachsender Ableitungsbaum, Mehrdeutigkeit (zwei Bäume, kürzestes Wort),
     Top-Down-Parser (auch linksrekursiv), CNF + CYK-Tabelle.
+[x] Kellerautomaten (theory/PushdownAutomaton, ui/PushdownPanel): NKA mit
+    ε-Übergängen wie im NRW-Abitur (Übergang »a, X / YX«, Kellerstart #,
+    Akzeptanz per Endzustand). Grafisch bauen (gleiche Zeichenfläche wie die
+    Automaten, AutomatonCanvas.Diagram), Konfigurationsfolge (q, w, Keller)
+    Schritt für Schritt mit Stapel-Darstellung, Konfigurationsbaum per
+    Breitensuche (bereits besuchte Konfigurationen werden nicht doppelt
+    verfolgt; Grenze 4000 Konfigurationen bzw. Kellerhöhe 2·|w|+2·|Q|+16,
+    dann »unsicher«). Textformat »q0 -a, # / A#-> q1«, »Kellerstart: #«.
+    Beispiele aⁿbⁿ, Klammern, Palindrome mit Mitte, gerade Palindrome (NKA);
+    4 Aufgaben (aⁿb²ⁿ, gleich viele a/b, m ≥ n, zwei Klammersorten), geprüft an
+    allen Wörtern bis Länge 6–9 („Test, kein Beweis“); 6 Glossarbegriffe.
 [x] Turingmaschinen: Band/Kopf/Übergangstabelle, Zeitleiste, Beispiele
     Binärzähler, Palindrom, unäre Addition; Schrittlimit gegen Endlosläufe.
 [x] Komplexität: echte Operationszähler (lineare/binäre Suche, Mergesort,
     Bubblesort, n³, Teilmengen, Fibonacci), Diagramm mit log/linear-Achse,
     Verdopplungsfaktor; Halteproblem in 6 Schritten plus Collatz-Experiment.
-[x] Didaktik: 5 Module mit ladbaren Beispielen, 18 Aufgabenkarten mit
+[x] Didaktik: 6 Module mit ladbaren Beispielen, 22 Aufgabenkarten mit
     automatischer Prüfung und kürzestem Gegenbeispiel, Fortschritt lokal in
     ~/.codeatlas/theorie-fortschritt.properties, Lernpfad-Übersicht, Glossar
-    (33 Begriffe), Modelle als Text laden/speichern (Lehrkräfte können
+    (38 Begriffe), Modelle als Text laden/speichern (Lehrkräfte können
     Aufgaben und Lösungen als Dateien austauschen).
 Offen: Aufgaben-Dateien mit eigenen Testwörtern für Lehrkräfte, reguläre
 Ausdrücke aus Automaten (Zustandselimination), nichtdeterministische
@@ -334,6 +345,9 @@ Theoretische Informatik
 - Grammatik- und Turing-Aufgaben werden an Testwörtern geprüft (Grammatik bis Länge 12),
   Automaten- und Regex-Aufgaben exakt. Mehrdeutigkeit zyklischer Ableitungen (S -> SS | ε)
   wird nicht zuverlässig erkannt. Turingmaschinen sind deterministisch.
+- Kellerautomaten: Übergänge lesen immer ein Kellersymbol (kein ε als Kellersymbol); nur
+  Akzeptanz per Endzustand (nicht per leerem Keller). Kelleraufgaben prüfen bis Länge 6–9.
+  Keine Umwandlung Grammatik ↔ Kellerautomat.
 Schulmodus
 - Aufgaben haben genau eine Java-Datei. Das lokale Backend liegt unter ~/.codeatlas/school;
   teilen sich Lehrkraft und Schüler ein Nutzerkonto, ist die volle Aufgabe dort lesbar.
@@ -494,3 +508,22 @@ Leistung (Messung, 4 Kerne, headless)
   46 -> 23; 3000-Schritte-Stresstest 34 s -> ca. 31 s (Rest: Antwortzeit der Ziel-JVM je Objekt); Beispiele 16,9 s -> 15,3 s.
 - Start (Theme+Workbench+Layout) ca. 240 ms, Schrittwechsel inkl. Vollzeichnen ca. 5 ms: kein Handlungsbedarf.
 - checks/PerfCheck.java sichert Schwellen (600 Schritte < 60 s, Start < 5 s, Schrittwechsel < 50 ms).
+
+UMGESETZT (16.12.2026): Kellerautomaten, AVL im Suchbaum-Editor, Heap-Werkzeug
+  - Theorie-Tab „4 Kellerautomaten“ (Modul KELLER zwischen Grammatik und Turing; Tabs 5/6 verschoben).
+  - Graph-Editor, Modus „Binärer Suchbaum“: Schalter „AVL ausgleichen“. Nach Einfügen/Löschen stehen
+    Balancefaktoren (links − rechts) an den Knoten, ein verletzter Knoten ist rot; „Rotation ▶“ führt die
+    nächste Einzelrotation aus (Doppelrotationen in zwei Teilen), mit Erklärtext je Fall. Mehrere Zahlen
+    werden nacheinander eingefügt und jeweils ausgeglichen; „Entartet“ zeigt im AVL-Modus, dass der Baum
+    flach bleibt. Logik in Trees.Bst (balance, rotateLeft/Right, plannedRotation, rotateStep, insertAvl,
+    deleteAvl). Nach Rotationen erzeugt „Als Java-Code übernehmen“ die Preorder als Einfügereihenfolge
+    (ergibt denselben Baum, der Code selbst balanciert nicht).
+  - „Heap …“ öffnet HeapPanel (Dialog): Max-/Min-Heap, Baum und Array parallel, Einfügen (hochsickern),
+    Maximum/Minimum entfernen (versickern), Heapsort Schritt für Schritt (sortierter Bereich markiert),
+    „Als Java-Code übernehmen“ erzeugt ein Heapsort-Programm. Logik: model/BinaryHeap.
+  - Tests: TheoryCheck (Kellerautomat inkl. ε-Schleife mit Grenze, Nichtdeterminismus, Textformat,
+    Aufgaben), TheoryUiCheck (Keller-Tab, Bauen per Maus), TreeCheck (vier Rotationsfälle, 300
+    Zufallsfolgen mit BST-/AVL-Invariante und Höhenschranke, Heap-Invariante, Heapsort gegen
+    Arrays.sort, Heapsort-Programm läuft im Tracer, AVL-/Heap-Oberfläche, Screenshots avl-*/heap-*).
+  OFFEN: Heap ist kein eigener Graph-Modus (kein Textformat/Testgraph); AVL-Zustand wird nicht im
+  Graph-Text gespeichert.
