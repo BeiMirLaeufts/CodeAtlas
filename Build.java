@@ -36,6 +36,7 @@ public class Build {
                 test(classpath, "codeatlas.ui.EditorCheck");
                 test(classpath, "codeatlas.ui.ProjectUiCheck");
                 test(classpath, "GraphCheck");
+                test(classpath, "TreeExamplesCheck");
                 test(classpath, "codeatlas.ui.GraphUiCheck");
                 test(classpath, "TheoryCheck");
                 test(classpath, "codeatlas.ui.TheoryUiCheck");

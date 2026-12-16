@@ -87,6 +87,26 @@ Ablauf: Im Reiter *Aufrufe* wächst der Aufrufstapel mit jedem Aufruf und schrum
 Rückgabewerte nachvollziehen. Impuls: Basisfall entfernen, was passiert (Stapelüberlauf bzw. Schrittlimit)? Fibonacci rekursiv
 als Folgeaufgabe: Wie oft wird `fib(2)` aufgerufen?
 
+## Bäume selbst bauen: Baum-Modus und binärer Suchbaum
+
+**Bedienung.** Im **Testgraph**-Editor den Modus von *Graph* auf *Baum* oder *BST* umschalten. Im Baum-Modus
+fügt **Kind hinzufügen** unter dem gewählten Knoten ein neues Kind an; die Reihenfolge der Kinder (links nach rechts)
+ist die Reihenfolge, in der die Programme sie sehen. Im BST-Modus fügt **Wert einfügen** Zahlen nach der
+Suchbaum-Regel ein (kleiner links, größer rechts). Der Startknoten ist die Wurzel. Danach ein Beispiel unter
+**Beispiele → Bäume: …** wählen und **Code ausführen**; das Beispiel läuft mit dem selbst gebauten Baum.
+
+Im Programm stehen `graph.root()`, `graph.children(k)` (in Reihenfolge), `graph.left(k)`/`graph.right(k)` (`null`,
+wenn das Kind fehlt) und `graph.isTree()` zur Verfügung. In Textdateien steht ein fehlendes linkes Kind als
+`kante P -`.
+
+**Unterrichtsidee 1: Vorhersagen, dann prüfen.** Die Lernenden schreiben für einen an der Tafel gezeigten Baum die
+Pre-, In- und Postorder sowie die Ebenenreihenfolge auf, bauen den Baum im Editor nach und vergleichen mit der
+Ausgabe. Variation: zwei Kinder vertauschen und erneut vorhersagen – welche Reihenfolgen ändern sich, welche nicht?
+
+**Unterrichtsidee 2: Entarteter vs. ausgeglichener BST.** Die Werte 1 bis 7 einmal sortiert (1, 2, …, 7) und einmal
+in der Reihenfolge 4, 2, 6, 1, 3, 5, 7 einfügen. Mit **Höhe eines Baums** vergleichen (6 gegen 2) und über die
+Suchkosten diskutieren; **Inorder** liefert in beiden Fällen dieselbe sortierte Folge.
+
 ## Grenzen (Version 0.1)
 
 - Nur Hauptthread, eine Datei, Aufzeichnung auf Zeilenebene, Schrittlimit gegen Endlosschleifen.

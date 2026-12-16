@@ -70,6 +70,12 @@ UMGESETZT
 [x] Deutsche Fehlermeldungen mit Zeile/Spalte und Vorschlägen („Meintest du …?“),
     z. B. unbekannte Tabelle/Spalte, mehrdeutige Spalte, == statt =, fehlendes
     ON, Aggregat in WHERE, doppelter Primärschlüssel, falsche Wertanzahl.
+[x] Baum-Beispiele: Preorder, Inorder (Binärbaum), Postorder, Breitensuche
+    nach Ebenen, Höhe (rekursiv). Testgraph-Format mit Zeile „modus
+    baum|bst|graph“ (ohne Zeile: graph), Kinder in Kantenreihenfolge,
+    Platzhalter „kante P -“ für fehlendes linkes Kind im BST. Graph-API:
+    root(), children(), left(), right(), isTree(). Geprüft durch
+    checks/TreeExamplesCheck (JDI-Läufe auf zwei Bäumen, auch umgeordnet).
 
 AUSLIEFERUNG UND DOKUMENTATION
 [x] .github/workflows/ci.yml: Bauen und --check (headless) unter Linux, macOS,
@@ -359,6 +365,8 @@ OFFEN
     Turingmaschinen; Komplexitäts-Checkboxen im hellen Design kontrastarm.
 
 ÄNDERUNGSVERLAUF
+16.12.2026 – Baum-Beispiele, Baum-/BST-Testgraphformat und Baum-API (root,
+             children, left, right, isTree) mit TreeExamplesCheck.
 02.12.2026 – Name CodeAtlas und Projektstruktur angelegt.
 02.12.2026 – Kompilierung, JDI-Aufzeichnung und Graph-API verbunden.
 02.12.2026 – Editor, Zustandsansichten und Zeitleiste umgesetzt.

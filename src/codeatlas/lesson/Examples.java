@@ -273,6 +273,207 @@ public enum Examples {
                 }
             }
             """),
+    PREORDER("Bäume: Tiefensuche im Baum (Preorder)", """
+            modus baum
+            start A
+            knoten A
+            knoten B
+            knoten C
+            knoten D
+            knoten E
+            knoten F
+            knoten G
+            kante A B
+            kante A C
+            kante A D
+            kante B E
+            kante B F
+            kante D G
+            """, """
+            // Preorder: erst den Knoten selbst, dann rekursiv alle Kinder von links nach rechts.
+            // Tipp: Ordne im Testgraph-Editor die Kinder um und sage die neue Reihenfolge vorher.
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph baum = Lesson.graph(args);
+                    preorder(baum, baum.root());
+                }
+
+                static void preorder(Graph baum, String knoten) {
+                    System.out.println("Besuche " + knoten);
+                    for (String kind : baum.children(knoten)) {
+                        preorder(baum, kind);
+                    }
+                }
+            }
+            """),
+    INORDER("Bäume: Inorder (Binärbaum)", """
+            modus bst
+            start 8
+            knoten 8
+            knoten 3
+            knoten 10
+            knoten 1
+            knoten 6
+            knoten 4
+            knoten 7
+            knoten 14
+            knoten 13
+            kante 8 3
+            kante 8 10
+            kante 3 1
+            kante 3 6
+            kante 6 4
+            kante 6 7
+            kante 10 -
+            kante 10 14
+            kante 14 13
+            """, """
+            // Inorder: linker Teilbaum, Knoten, rechter Teilbaum.
+            // In einem binären Suchbaum kommen die Werte so sortiert heraus.
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph baum = Lesson.graph(args);
+                    inorder(baum, baum.root());
+                }
+
+                static void inorder(Graph baum, String knoten) {
+                    if (knoten == null) {
+                        return;
+                    }
+                    inorder(baum, baum.left(knoten));
+                    System.out.println("Besuche " + knoten);
+                    inorder(baum, baum.right(knoten));
+                }
+            }
+            """),
+    POSTORDER("Bäume: Postorder", """
+            modus baum
+            start A
+            knoten A
+            knoten B
+            knoten C
+            knoten D
+            knoten E
+            knoten F
+            knoten G
+            kante A B
+            kante A C
+            kante A D
+            kante B E
+            kante B F
+            kante D G
+            """, """
+            // Postorder: erst alle Kinder (rekursiv), zuletzt der Knoten selbst.
+            // So arbeitet man z. B. beim Löschen eines Baums oder Ausrechnen eines Termbaums.
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph baum = Lesson.graph(args);
+                    postorder(baum, baum.root());
+                }
+
+                static void postorder(Graph baum, String knoten) {
+                    for (String kind : baum.children(knoten)) {
+                        postorder(baum, kind);
+                    }
+                    System.out.println("Besuche " + knoten);
+                }
+            }
+            """),
+    LEVELORDER("Bäume: Breitensuche im Baum (Ebenen)", """
+            modus baum
+            start A
+            knoten A
+            knoten B
+            knoten C
+            knoten D
+            knoten E
+            knoten F
+            knoten G
+            kante A B
+            kante A C
+            kante A D
+            kante B E
+            kante B F
+            kante D G
+            """, """
+            // Breitensuche: Ebene für Ebene mit einer Warteschlange.
+            // Ein Baum hat keine Kreise, deshalb braucht man keine besucht-Menge.
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph baum = Lesson.graph(args);
+                    Queue<String> schlange = new ArrayDeque<>();
+                    Map<String, Integer> ebene = new HashMap<>();
+                    schlange.add(baum.root());
+                    ebene.put(baum.root(), 0);
+
+                    while (!schlange.isEmpty()) {
+                        String knoten = schlange.remove();
+                        System.out.println("Besuche " + knoten + " (Ebene " + ebene.get(knoten) + ")");
+                        for (String kind : baum.children(knoten)) {
+                            ebene.put(kind, ebene.get(knoten) + 1);
+                            schlange.add(kind);
+                        }
+                    }
+                }
+            }
+            """),
+    HOEHE("Bäume: Höhe eines Baums (rekursiv)", """
+            modus baum
+            start A
+            knoten A
+            knoten B
+            knoten C
+            knoten D
+            knoten E
+            knoten F
+            knoten G
+            kante A B
+            kante A C
+            kante A D
+            kante B E
+            kante B F
+            kante D G
+            """, """
+            // Höhe = Anzahl der Kanten auf dem längsten Weg von der Wurzel zu einem Blatt.
+            // Ein Blatt hat die Höhe 0; sonst 1 + größte Höhe eines Kindes.
+            import codeatlas.lesson.Graph;
+            import codeatlas.lesson.Lesson;
+            import java.util.*;
+
+            public class Main {
+                public static void main(String[] args) {
+                    Graph baum = Lesson.graph(args);
+                    if (!baum.isTree()) {
+                        System.out.println("Achtung: Der Testgraph ist kein Baum.");
+                    }
+                    System.out.println("Höhe: " + hoehe(baum, baum.root()));
+                }
+
+                static int hoehe(Graph baum, String knoten) {
+                    int groesste = -1;
+                    for (String kind : baum.children(knoten)) {
+                        groesste = Math.max(groesste, hoehe(baum, kind));
+                    }
+                    return groesste + 1;
+                }
+            }
+            """),
     ARRAY("Array und Liste", """
             import java.util.*;
 
@@ -537,6 +738,13 @@ public enum Examples {
         this.title = title;
         this.source = source;
         this.graph = nodes == null ? null : GraphSpec.parse(nodes, edges, start, directed);
+    }
+
+    /** Beispiel mit Testgraph im Textformat (z. B. modus baum oder bst). */
+    Examples(String title, String graphText, String source) {
+        this.title = title;
+        this.source = source;
+        this.graph = GraphSpec.fromText(graphText);
     }
 
     /** Passender Testgraph für das Beispiel, oder null, wenn der bisherige Graph bleiben soll. */

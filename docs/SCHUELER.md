@@ -29,6 +29,10 @@ ihn jederzeit wieder starten über **Hilfe ▾ → Rundgang starten**. Dort find
 Klicke **Testgraph**, trage Knoten, Kanten und den Startknoten ein und wähle gerichtet oder ungerichtet.
 Danach noch einmal **Code ausführen**.
 
+Für Bäume stellst du im Testgraph-Editor den Modus **Baum** oder **BST** ein und probierst die Beispiele
+„Bäume: …“ (Preorder, Inorder, Postorder, Ebenen, Höhe) mit deinem eigenen Baum aus. Im Programm liefern
+`graph.root()`, `graph.children(knoten)` sowie `graph.left(knoten)` und `graph.right(knoten)` (oder `null`) die Struktur.
+
 ## Aufgaben zum Ausprobieren
 
 - Was ist der Unterschied zwischen Queue (BFS) und Stack (DFS) in der Besuchsreihenfolge?
