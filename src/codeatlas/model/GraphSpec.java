@@ -12,7 +12,38 @@ import java.util.Map;
 import java.util.Objects;
 
 public record GraphSpec(List<String> nodes, List<Edge> edges, String start, boolean directed,
-                        Map<String, Pos> positions) {
+                        Map<String, Pos> positions, Mode mode) {
+    /** Platzhalter-Kind im binären Suchbaum: Kante {@code P -} steht für ein fehlendes linkes Kind. */
+    public static final String PLACEHOLDER = "-";
+
+    /** Art des Testgraphen; Bäume sind gerichtet (Eltern → Kind), der Startknoten ist die Wurzel. */
+    public enum Mode {
+        GRAPH("graph", "Graph"), TREE("baum", "Baum"), BST("bst", "Binärer Suchbaum");
+
+        private final String keyword;
+        private final String label;
+
+        Mode(String keyword, String label) {
+            this.keyword = keyword;
+            this.label = label;
+        }
+
+        public String keyword() {
+            return keyword;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public static Mode of(String keyword) {
+            for (Mode mode : values()) {
+                if (mode.keyword.equalsIgnoreCase(keyword)) return mode;
+            }
+            throw new IllegalArgumentException("modus graph, baum oder bst erwartet");
+        }
+    }
+
     public static final int MAX_NODES = 26;
     public static final int MAX_WEIGHT = 9999;
 
@@ -34,7 +65,14 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
         this(nodes, edges, start, directed, Map.of());
     }
 
+    public GraphSpec(List<String> nodes, List<Edge> edges, String start, boolean directed,
+                     Map<String, Pos> positions) {
+        this(nodes, edges, start, directed, positions, Mode.GRAPH);
+    }
+
     public GraphSpec {
+        mode = mode == null ? Mode.GRAPH : mode;
+        if (mode != Mode.GRAPH) directed = true;
         nodes = List.copyOf(nodes);
         edges = List.copyOf(edges);
         if (nodes.isEmpty() || nodes.size() > MAX_NODES || new LinkedHashSet<>(nodes).size() != nodes.size()) {
@@ -56,6 +94,10 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
         }
         var unique = new LinkedHashSet<String>();
         for (Edge edge : edges) {
+            if (mode == Mode.BST && PLACEHOLDER.equals(edge.to()) && nodes.contains(edge.from())) {
+                if (!unique.add(edge.key())) throw new IllegalArgumentException("Platzhalter doppelt bei " + edge.from());
+                continue;
+            }
             if (!nodes.contains(edge.from()) || !nodes.contains(edge.to()) || edge.from().equals(edge.to())) {
                 throw new IllegalArgumentException("Kante benötigt zwei verschiedene vorhandene Knoten: "
                         + edge.from() + "–" + edge.to());
@@ -70,6 +112,10 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
             if (!unique.add(key)) {
                 throw new IllegalArgumentException("Kante doppelt angegeben: " + edge.from() + "–" + edge.to());
             }
+        }
+        if (mode != Mode.GRAPH) {
+            String problem = Trees.problem(nodes, edges, start, mode);
+            if (problem != null) throw new IllegalArgumentException(problem);
         }
     }
 
@@ -118,12 +164,17 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
     }
 
     public GraphSpec withPositions(Map<String, Pos> positions) {
-        return new GraphSpec(nodes, edges, start, directed, positions);
+        return new GraphSpec(nodes, edges, start, directed, positions, mode);
+    }
+
+    public GraphSpec withMode(Mode mode) {
+        return new GraphSpec(nodes, edges, start, directed, positions, mode);
     }
 
     /** Lesbares Textformat für Export und Import (Zeilen: gerichtet, start, knoten, kante). */
     public String toText() {
         var text = new StringBuilder("# CodeAtlas-Graph\n");
+        if (mode != Mode.GRAPH) text.append("modus ").append(mode.keyword()).append('\n');
         text.append("gerichtet ").append(directed ? "ja" : "nein").append('\n');
         text.append("start ").append(start).append('\n');
         for (String node : nodes) {
@@ -143,6 +194,12 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
     }
 
     public static GraphSpec fromText(String text) {
+        return fromText(text, Mode.GRAPH);
+    }
+
+    /** Wie {@link #fromText(String)}; ohne Zeile {@code modus} gilt fallback. */
+    public static GraphSpec fromText(String text, Mode fallback) {
+        Mode mode = fallback;
         var nodes = new ArrayList<String>();
         var edges = new ArrayList<Edge>();
         var positions = new LinkedHashMap<String, Pos>();
@@ -158,6 +215,7 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
             String[] part = line.split("\\s+");
             try {
                 switch (part[0].toLowerCase(Locale.ROOT)) {
+                    case "modus" -> mode = part.length == 2 ? Mode.of(part[1]) : Mode.of("");
                     case "gerichtet" -> directed = part.length == 2
                             && List.of("ja", "true", "1").contains(part[1].toLowerCase(Locale.ROOT));
                     case "start" -> start = part.length == 2 ? part[1] : fail("start braucht genau einen Namen");
@@ -182,7 +240,7 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
             }
         }
         if (nodes.isEmpty()) throw new IllegalArgumentException("Der Text enthält keine Knoten.");
-        return new GraphSpec(nodes, edges, start == null ? nodes.getFirst() : start, directed, positions);
+        return new GraphSpec(nodes, edges, start == null ? nodes.getFirst() : start, directed, positions, mode);
     }
 
     private static String fail(String message) {
@@ -194,12 +252,18 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
     }
 
     public String encode() {
+        if (mode != Mode.GRAPH) {
+            // Bäume brauchen Modus und Platzhalter; dafür reicht das lesbare Textformat.
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(
+                    withPositions(Map.of()).toText().getBytes(StandardCharsets.UTF_8));
+        }
         String text = String.join(" ", nodes) + "\n" + edgeText() + "\n" + start + "\n" + directed;
         return Base64.getUrlEncoder().withoutPadding().encodeToString(text.getBytes(StandardCharsets.UTF_8));
     }
 
     public static GraphSpec decode(String encoded) {
         String text = new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
+        if (text.startsWith("# CodeAtlas-Graph")) return fromText(text);
         String[] parts = text.split("\n", -1);
         return parse(parts[0], parts[1], parts[2], Boolean.parseBoolean(parts[3]));
     }
