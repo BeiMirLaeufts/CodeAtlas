@@ -89,10 +89,12 @@ als Folgeaufgabe: Wie oft wird `fib(2)` aufgerufen?
 
 ## Bäume selbst bauen: Baum-Modus und binärer Suchbaum
 
-**Bedienung.** Im **Testgraph**-Editor den Modus von *Graph* auf *Baum* oder *BST* umschalten. Im Baum-Modus
+**Bedienung.** Im **Testgraph**-Editor den Modus von **Graph** auf **Baum** oder **Binärer Suchbaum** umschalten. Im Baum-Modus
 fügt **Kind hinzufügen** unter dem gewählten Knoten ein neues Kind an; die Reihenfolge der Kinder (links nach rechts)
-ist die Reihenfolge, in der die Programme sie sehen. Im BST-Modus fügt **Wert einfügen** Zahlen nach der
-Suchbaum-Regel ein (kleiner links, größer rechts). Der Startknoten ist die Wurzel. Danach ein Beispiel unter
+ist die Reihenfolge, in der die Programme sie sehen. Im Suchbaum-Modus Zahlen ins Eingabefeld schreiben und **Einfügen** drücken; sie werden nach der
+Suchbaum-Regel eingefügt (kleiner links, größer rechts). **Suchen**, **Löschen**, **Zufällig**, **Entartet (sortiert
+einfügen)** und **Leeren** stehen daneben; **Als Java-Code übernehmen** schreibt ein lauffähiges Programm mit eigener
+Klasse `Knoten` in den Editor. Der Startknoten ist die Wurzel. Danach ein Beispiel unter
 **Beispiele → Bäume: …** wählen und **Code ausführen**; das Beispiel läuft mit dem selbst gebauten Baum.
 
 Im Programm stehen `graph.root()`, `graph.children(k)` (in Reihenfolge), `graph.left(k)`/`graph.right(k)` (`null`,

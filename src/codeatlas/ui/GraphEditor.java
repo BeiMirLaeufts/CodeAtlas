@@ -2,6 +2,8 @@ package codeatlas.ui;
 
 import codeatlas.model.GraphDraft;
 import codeatlas.model.GraphSpec;
+import codeatlas.model.GraphSpec.Mode;
+import codeatlas.model.Trees;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -20,6 +22,9 @@ import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.JButton;
+import javax.swing.ButtonGroup;
+import javax.swing.JTextField;
+import javax.swing.Timer;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -38,13 +43,19 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 
 /**
  * Grafischer Editor für den Testgraphen.
  * Klick auf freie Fläche: neuer Knoten. Ziehen: Knoten verschieben. Umschalt+Ziehen (oder Modus
  * „Kante ziehen“): Kante von Knoten zu Knoten. Doppelklick: Knoten umbenennen, Kante gewichten.
  * Entf löscht die Auswahl, Rechtsklick öffnet ein Menü.
+ * Oben schaltet man zwischen Graph, Baum und binärem Suchbaum um; die Baum-Modi erlauben nur
+ * Änderungen, die einen Baum erhalten, und ordnen die Knoten nach jeder Strukturänderung neu an.
  */
 final class GraphEditor extends JPanel {
     /** Abfrage eines Textes (Name, Gewicht). Tests ersetzen sie, damit kein Dialog erscheint. */
@@ -64,8 +75,30 @@ final class GraphEditor extends JPanel {
         return answer == null ? null : answer.toString();
     };
 
-    private final ArrayDeque<GraphSpec> undo = new ArrayDeque<>();
-    private GraphSpec beforeDrag;
+    /** Zustand für Rückgängig: Graph (null, wenn leer) und Modus. */
+    private record State(GraphSpec spec, Mode mode) {}
+
+    private final ArrayDeque<State> undo = new ArrayDeque<>();
+    private State beforeDrag;
+    private final JToggleButton graphMode = modeButton("Graph");
+    private final JToggleButton treeMode = modeButton("Baum");
+    private final JToggleButton bstMode = modeButton("Binärer Suchbaum");
+    private final java.awt.CardLayout toolCards = new java.awt.CardLayout();
+    private final JPanel toolHolder = new JPanel(toolCards);
+    private final JLabel help = Theme.label(" ", 12, false, Theme.MUTED);
+    private final JLabel info = Theme.label(" ", 13, true, Theme.TEXT);
+    private final JTextField values = TheoryUi.field("", 14);
+    private final Random random = new Random();
+    private Predicate<String> codeSink;
+    private Trees.Bst bst = new Trees.Bst();
+    private List<String> highlight = List.of();
+    private int highlightShown;
+    private boolean highlightFound;
+    private final Timer animation = new Timer(380, event -> {
+        if (highlightShown < highlight.size()) highlightShown++;
+        else ((Timer) event.getSource()).stop();
+        repaint();
+    });
     private String selectedNode;
     private GraphSpec.Edge selectedEdge;
     private String dragNode;
@@ -80,7 +113,7 @@ final class GraphEditor extends JPanel {
         setBackground(Theme.BG);
         draft = GraphDraft.of(initial);
 
-        var tools = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        var tools = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 8, 4));
         tools.setOpaque(false);
         edgeMode.setFocusable(false);
         edgeMode.setFont(edgeMode.getFont().deriveFont(java.awt.Font.BOLD, 13f));
@@ -105,7 +138,54 @@ final class GraphEditor extends JPanel {
         tools.add(toolButton("Umkehren", this::reverseSelected));
         tools.add(toolButton("Löschen", this::deleteSelected));
         tools.add(toolButton("Rückgängig", this::undo));
-        add(tools, BorderLayout.NORTH);
+
+        var treeTools = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 8, 4));
+        treeTools.setOpaque(false);
+        treeTools.add(toolButton("Kind hinzufügen", this::addChild, "Hängt ein Kind an den gewählten Knoten (Einfg oder Doppelklick auf freie Fläche)."));
+        treeTools.add(toolButton("◀ Nach links", () -> moveChild(-1), "Kind unter seinen Geschwistern nach links (Strg+←). Die Tiefensuche besucht Kinder von links nach rechts."));
+        treeTools.add(toolButton("Nach rechts ▶", () -> moveChild(1), "Kind unter seinen Geschwistern nach rechts (Strg+→)."));
+        treeTools.add(toolButton("Umbenennen", this::renameSelected));
+        treeTools.add(toolButton("Als Wurzel", this::startSelected, "Die Wurzel ist zugleich der Startknoten."));
+        treeTools.add(toolButton("Teilbaum löschen", this::deleteSelected, "Löscht den Knoten mit allen Nachfahren (Entf)."));
+        treeTools.add(toolButton("Neu anordnen", this::relayout));
+        treeTools.add(toolButton("Rückgängig", this::undo));
+
+        var bstTools = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 8, 4));
+        bstTools.setOpaque(false);
+        values.setToolTipText("Eine oder mehrere ganze Zahlen, z. B. 50 30 70 20 40");
+        values.addActionListener(event -> insertValues());
+        bstTools.add(Theme.label("Zahlen:", 13, true, Theme.TEXT));
+        bstTools.add(values);
+        bstTools.add(toolButton("Einfügen", this::insertValues));
+        bstTools.add(toolButton("Suchen", this::searchValue));
+        bstTools.add(toolButton("Löschen", this::deleteValues));
+        bstTools.add(toolButton("Zufällig", this::randomTree, "Zehn zufällige Zahlen in zufälliger Reihenfolge"));
+        bstTools.add(toolButton("Entartet (sortiert einfügen)", this::degenerateTree,
+                "Sortiert eingefügt wird der Suchbaum zur Liste."));
+        bstTools.add(toolButton("Leeren", this::clearBst));
+        bstTools.add(toolButton("Als Java-Code übernehmen", this::transferCode,
+                "Erzeugt ein Programm mit Klasse Knoten, das die Werte in derselben Reihenfolge einfügt."));
+        bstTools.add(toolButton("Rückgängig", this::undo));
+
+        toolHolder.setOpaque(false);
+        toolHolder.add(tools, Mode.GRAPH.name());
+        toolHolder.add(treeTools, Mode.TREE.name());
+        toolHolder.add(bstTools, Mode.BST.name());
+        var modes = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        modes.setOpaque(false);
+        var group = new ButtonGroup();
+        for (var button : List.of(graphMode, treeMode, bstMode)) {
+            group.add(button);
+            modes.add(button);
+        }
+        graphMode.addActionListener(event -> switchMode(Mode.GRAPH));
+        treeMode.addActionListener(event -> switchMode(Mode.TREE));
+        bstMode.addActionListener(event -> switchMode(Mode.BST));
+        var north = new JPanel(new BorderLayout(0, 6));
+        north.setOpaque(false);
+        north.add(modes, BorderLayout.NORTH);
+        north.add(toolHolder, BorderLayout.CENTER);
+        add(north, BorderLayout.NORTH);
 
         canvas.setPreferredSize(new Dimension(520, 380));
         var border = Theme.card();
@@ -136,14 +216,15 @@ final class GraphEditor extends JPanel {
         side.add(south, BorderLayout.SOUTH);
         add(side, BorderLayout.EAST);
 
-        var help = new JPanel();
-        help.setLayout(new BoxLayout(help, BoxLayout.Y_AXIS));
-        help.setOpaque(false);
-        help.add(Theme.label("Klick auf freie Fläche: Knoten · Ziehen: verschieben · Umschalt+Ziehen: Kante · "
-                + "Doppelklick: umbenennen / Gewicht · Entf: löschen · Rechtsklick: Menü", 12, false, Theme.MUTED));
-        help.add(Box.createVerticalStrut(3));
-        help.add(status);
-        add(help, BorderLayout.SOUTH);
+        var footer = new JPanel();
+        footer.setLayout(new BoxLayout(footer, BoxLayout.Y_AXIS));
+        footer.setOpaque(false);
+        footer.add(info);
+        footer.add(Box.createVerticalStrut(3));
+        footer.add(help);
+        footer.add(Box.createVerticalStrut(3));
+        footer.add(status);
+        add(footer, BorderLayout.SOUTH);
 
         canvas.setFocusable(true);
         canvas.getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0), "delete");
@@ -156,6 +237,9 @@ final class GraphEditor extends JPanel {
                 undo();
             }
         });
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_INSERT, 0), "child", this::addChild);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, java.awt.event.InputEvent.CTRL_DOWN_MASK), "left", () -> moveChild(-1));
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, java.awt.event.InputEvent.CTRL_DOWN_MASK), "right", () -> moveChild(1));
         canvas.getActionMap().put("delete", new AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
@@ -165,14 +249,71 @@ final class GraphEditor extends JPanel {
         var mouse = new Mouse();
         canvas.addMouseListener(mouse);
         canvas.addMouseMotionListener(mouse);
+        if (mode() == Mode.BST) bst = Trees.Bst.of(draft.toSpec());
         changed();
-        say("Klicke in die Fläche, um einen Knoten anzulegen.");
+        say(mode() == Mode.GRAPH ? "Klicke in die Fläche, um einen Knoten anzulegen."
+                : "Wähle einen Knoten und füge Kinder hinzu.");
+    }
+
+    private void bind(KeyStroke key, String name, Runnable action) {
+        canvas.getInputMap(WHEN_FOCUSED).put(key, name);
+        canvas.getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                if (mode() == Mode.TREE) action.run();
+            }
+        });
+    }
+
+    private JToggleButton modeButton(String title) {
+        var button = new JToggleButton(title);
+        button.setFocusable(false);
+        button.setFont(button.getFont().deriveFont(java.awt.Font.BOLD, 13f));
+        button.setBorder(Theme.padding(7, 14, 7));
+        button.addChangeListener(event -> {
+            button.setBackground(button.isSelected() ? Theme.MINT : Theme.SURFACE);
+            button.setForeground(button.isSelected() ? Theme.BG : Theme.TEXT);
+        });
+        button.setBackground(Theme.SURFACE);
+        button.setForeground(Theme.TEXT);
+        return button;
     }
 
     // ---- Zugriff für Dialog und Tests ---------------------------------------------------
 
     GraphDraft draft() {
         return draft;
+    }
+
+    Mode mode() {
+        return draft.mode();
+    }
+
+    String info() {
+        return info.getText();
+    }
+
+    JTextField valueField() {
+        return values;
+    }
+
+    Trees.Bst bst() {
+        return bst;
+    }
+
+    List<String> highlight() {
+        return highlight;
+    }
+
+    void select(String node) {
+        selectedNode = node;
+        selectedEdge = null;
+        canvas.repaint();
+    }
+
+    /** Ziel für „Als Java-Code übernehmen“: liefert false, wenn der Nutzer das Ersetzen ablehnt. */
+    void codeSink(Predicate<String> sink) {
+        codeSink = sink;
     }
 
     JComponent canvas() {
@@ -215,6 +356,12 @@ final class GraphEditor extends JPanel {
         return Math.max(12, Math.min(22, Math.min(canvas.getWidth(), canvas.getHeight()) / 16.0));
     }
 
+    private JButton toolButton(String title, Runnable action, String tip) {
+        JButton button = toolButton(title, action);
+        button.setToolTipText(tip);
+        return button;
+    }
+
     private JButton toolButton(String title, Runnable action) {
         JButton button = Theme.compactButton(title, false);
         button.setFocusable(false);
@@ -235,23 +382,59 @@ final class GraphEditor extends JPanel {
     }
 
     private void changed() {
-        text.setText(draft().nodes().isEmpty() ? "" : draft().toSpec().toText());
+        text.setText(draft().nodes().isEmpty() ? (mode() == Mode.GRAPH ? "" : "modus " + mode().keyword() + "\n")
+                : draft().toSpec().toText());
         text.setCaretPosition(0);
         directed.setSelected(draft().directed());
+        Mode mode = mode();
+        (mode == Mode.GRAPH ? graphMode : mode == Mode.TREE ? treeMode : bstMode).setSelected(true);
+        toolCards.show(toolHolder, mode.name());
+        help.setText(switch (mode) {
+            case GRAPH -> "Klick auf freie Fläche: Knoten · Ziehen: verschieben · Umschalt+Ziehen: Kante · "
+                    + "Doppelklick: umbenennen / Gewicht · Entf: löschen · Rechtsklick: Menü";
+            case TREE -> "Knoten wählen · Doppelklick auf freie Fläche oder Einfg: Kind anhängen · Doppelklick auf Knoten: "
+                    + "umbenennen · Strg+←/→: Kinder umordnen · Entf: Teilbaum löschen";
+            case BST -> "Zahlen eintippen und Enter · Klick auf Knoten übernimmt seinen Wert · "
+                    + "gestrichelt: fehlendes Kind (links kleiner, rechts größer)";
+        });
+        info.setText(infoText());
         canvas.repaint();
     }
 
-    /** Zustand vor einer Änderung; null bei leerem Graphen. */
-    private GraphSpec snapshot() {
-        return draft().nodes().isEmpty() ? null : draft().toSpec();
+    private String infoText() {
+        if (mode() == Mode.GRAPH) return " ";
+        if (mode() == Mode.BST) {
+            var shape = bst.shape();
+            return shape.describe() + (bst.isEmpty() ? "" : " · " + bst.balanceText());
+        }
+        if (draft().nodes().isEmpty()) return "Leerer Baum · Doppelklick in die Fläche legt die Wurzel an";
+        var tree = Trees.Tree.of(draft().toSpec());
+        String chosen = selectedNode != null && tree.contains(selectedNode)
+                ? " · " + selectedNode + ": Tiefe " + tree.depth(selectedNode) : "";
+        return "Wurzel " + tree.root() + " · " + tree.shape().describe() + chosen;
     }
 
-    private void remember(GraphSpec before) {
-        undo.push(before == null ? EMPTY : before);
+    /** Zustand vor einer Änderung. */
+    private State snapshot() {
+        return new State(draft().nodes().isEmpty() ? null : draft().toSpec(), mode());
+    }
+
+    private void remember(State before) {
+        undo.push(before);
         while (undo.size() > 100) undo.removeLast();
     }
 
-    private static final GraphSpec EMPTY = GraphSpec.parse("A", "", "A", false);
+    private static GraphDraft empty(Mode mode) {
+        var draft = new GraphDraft();
+        draft.setMode(mode);
+        return draft;
+    }
+
+    /** Übernimmt einen neuen Baumzustand (null = leer) und ersetzt dabei manuelle Positionen. */
+    private void structure(GraphSpec spec, Mode mode) {
+        draft = spec == null ? empty(mode) : GraphDraft.of(spec);
+        changed();
+    }
 
     /** Nimmt die letzte Änderung zurück. */
     void undo() {
@@ -259,8 +442,10 @@ final class GraphEditor extends JPanel {
             warn("Nichts zum Rückgängigmachen.");
             return;
         }
-        GraphSpec before = undo.pop();
-        draft = before == EMPTY ? new GraphDraft() : GraphDraft.of(before);
+        State before = undo.pop();
+        draft = before.spec() == null ? empty(before.mode()) : GraphDraft.of(before.spec());
+        bst = before.mode() == Mode.BST && before.spec() != null ? Trees.Bst.of(before.spec()) : new Trees.Bst();
+        clearHighlight();
         selectedNode = null;
         selectedEdge = null;
         changed();
@@ -276,6 +461,10 @@ final class GraphEditor extends JPanel {
     }
 
     void renameSelected() {
+        if (mode() == Mode.BST) {
+            warn("Im Suchbaum sind die Knotennamen die Zahlen selbst; lösche den Wert und füge einen neuen ein.");
+            return;
+        }
         if (selectedNode == null) {
             warn("Zuerst einen Knoten auswählen.");
             return;
@@ -297,6 +486,23 @@ final class GraphEditor extends JPanel {
     void startSelected() {
         if (selectedNode == null) {
             warn("Zuerst einen Knoten auswählen.");
+            return;
+        }
+        if (mode() == Mode.BST) {
+            warn("Im Suchbaum ergibt sich die Wurzel aus der Einfügereihenfolge.");
+            return;
+        }
+        if (mode() == Mode.TREE) {
+            var before = snapshot();
+            var tree = Trees.Tree.of(draft().toSpec());
+            if (selectedNode.equals(tree.root())) {
+                say(selectedNode + " ist schon die Wurzel.");
+                return;
+            }
+            tree.makeRoot(selectedNode);
+            remember(before);
+            structure(tree.toSpec(), Mode.TREE);
+            say("Neue Wurzel (und Startknoten): " + selectedNode + ". Die Kanten auf dem Weg dorthin zeigen jetzt nach unten.");
             return;
         }
         remember(snapshot());
@@ -346,6 +552,30 @@ final class GraphEditor extends JPanel {
     }
 
     void deleteSelected() {
+        if (mode() == Mode.BST) {
+            if (selectedNode == null) {
+                warn("Zuerst einen Knoten auswählen oder eine Zahl eintippen.");
+                return;
+            }
+            values.setText(selectedNode);
+            deleteValues();
+            return;
+        }
+        if (mode() == Mode.TREE) {
+            if (selectedNode == null) {
+                warn("Zuerst einen Knoten auswählen.");
+                return;
+            }
+            var before = snapshot();
+            var tree = Trees.Tree.of(draft().toSpec());
+            int count = tree.removeSubtree(selectedNode);
+            remember(before);
+            say(count == 1 ? "Blatt " + selectedNode + " gelöscht." : "Teilbaum ab " + selectedNode + " gelöscht ("
+                    + count + " Knoten).");
+            selectedNode = null;
+            structure(tree.isEmpty() ? null : tree.toSpec(), Mode.TREE);
+            return;
+        }
         if (selectedNode != null || selectedEdge != null) remember(snapshot());
         if (selectedNode != null) {
             draft().removeNode(selectedNode);
@@ -365,15 +595,267 @@ final class GraphEditor extends JPanel {
     void applyText() {
         try {
             var before = snapshot();
-            draft = GraphDraft.of(GraphSpec.fromText(text.getText()));
+            var spec = GraphSpec.fromText(text.getText(), mode());
+            var next = GraphDraft.of(spec);
+            if (spec.mode() == Mode.BST) bst = Trees.Bst.of(spec);
+            draft = next;
             remember(before);
             selectedNode = null;
             selectedEdge = null;
+            clearHighlight();
             changed();
-            say("Text übernommen.");
+            say("Text übernommen" + (spec.mode() == Mode.GRAPH ? "." : " (" + spec.mode().label() + ")."));
+        } catch (IllegalArgumentException exception) {
+            warn((mode() == Mode.GRAPH ? "" : "Kein gültiger " + mode().label() + ": ") + exception.getMessage());
+        }
+    }
+
+    // ---- Baum und Suchbaum ----------------------------------------------------------------
+
+    /** Wechselt den Modus; ein Graph, der kein Baum ist, bleibt mit einer Meldung im Graph-Modus. */
+    void switchMode(Mode target) {
+        if (target == mode()) {
+            changed();
+            return;
+        }
+        var before = snapshot();
+        clearHighlight();
+        selectedEdge = null;
+        if (target == Mode.GRAPH) {
+            remember(before);
+            for (String node : draft().nodes()) draft().removeEdge(node, GraphSpec.PLACEHOLDER);
+            draft().setMode(Mode.GRAPH);
+            changed();
+            say("Graph-Modus: alle Kanten frei bearbeitbar. Die Baumkanten bleiben gerichtet.");
+            return;
+        }
+        if (target == Mode.TREE) {
+            try {
+                var spec = before.spec() == null ? null : Trees.Tree.of(before.spec()).toSpec();
+                remember(before);
+                structure(spec, Mode.TREE);
+                say("Baum-Modus: Kanten zeigen vom Eltern- zum Kindknoten, die Wurzel ist der Startknoten.");
+            } catch (IllegalArgumentException exception) {
+                changed();
+                warn("Dieser Graph ist kein Baum: " + exception.getMessage());
+            }
+            return;
+        }
+        remember(before);
+        try {
+            bst = before.spec() == null ? new Trees.Bst() : Trees.Bst.of(before.spec().withMode(Mode.GRAPH));
+            structure(bst.isEmpty() ? null : bst.toSpec(), Mode.BST);
+            say("Binärer Suchbaum: Zahlen eingeben und einfügen.");
+        } catch (IllegalArgumentException exception) {
+            bst = new Trees.Bst();
+            selectedNode = null;
+            structure(null, Mode.BST);
+            say("Neuer leerer Suchbaum (der bisherige Graph ist keiner; Rückgängig holt ihn zurück).");
+        }
+    }
+
+    void addChild() {
+        if (mode() != Mode.TREE) return;
+        var tree = draft().nodes().isEmpty() ? new Trees.Tree() : Trees.Tree.of(draft().toSpec());
+        String parent = selectedNode != null && tree.contains(selectedNode) ? selectedNode : tree.root();
+        try {
+            var before = snapshot();
+            String name = tree.addChild(parent);
+            remember(before);
+            selectedNode = name;
+            structure(tree.toSpec(), Mode.TREE);
+            say(parent == null ? "Wurzel " + name + " angelegt." : "Kind " + name + " an " + parent
+                    + " angehängt. Eigene Verschiebungen ersetzt das Baum-Layout bei jeder Strukturänderung.");
         } catch (IllegalArgumentException exception) {
             warn(exception.getMessage());
         }
+    }
+
+    void moveChild(int delta) {
+        if (mode() != Mode.TREE) return;
+        if (selectedNode == null) {
+            warn("Zuerst ein Kind auswählen.");
+            return;
+        }
+        var before = snapshot();
+        var tree = Trees.Tree.of(draft().toSpec());
+        if (!tree.moveChild(selectedNode, delta)) {
+            warn(tree.parent(selectedNode) == null ? "Die Wurzel hat keine Geschwister."
+                    : selectedNode + " steht schon ganz " + (delta < 0 ? "links." : "rechts."));
+            return;
+        }
+        remember(before);
+        structure(tree.toSpec(), Mode.TREE);
+        say("Reihenfolge der Kinder von " + tree.parent(selectedNode) + ": "
+                + String.join(", ", tree.children(tree.parent(selectedNode))) + " (so besucht sie die Tiefensuche).");
+    }
+
+    void relayout() {
+        if (draft().nodes().isEmpty()) return;
+        var before = snapshot();
+        remember(before);
+        structure(mode() == Mode.BST ? bst.toSpec() : Trees.Tree.of(draft().toSpec()).toSpec(), mode());
+        say("Knoten neu angeordnet.");
+    }
+
+    private List<Integer> parseValues() {
+        String raw = values.getText().strip();
+        if (raw.isEmpty()) throw new IllegalArgumentException("Bitte Zahlen eintippen, z. B. 50 30 70 20 40.");
+        var result = new ArrayList<Integer>();
+        for (String token : raw.split("[,;\\s]+")) {
+            try {
+                result.add(Integer.parseInt(token));
+            } catch (NumberFormatException exception) {
+                throw new IllegalArgumentException("„" + token + "“ ist keine ganze Zahl.");
+            }
+        }
+        return result;
+    }
+
+    private void bstChanged(State before, String message) {
+        remember(before);
+        selectedNode = null;
+        structure(bst.isEmpty() ? null : bst.toSpec(), Mode.BST);
+        say(message);
+    }
+
+    void insertValues() {
+        if (mode() != Mode.BST) return;
+        try {
+            var before = snapshot();
+            var added = new ArrayList<String>();
+            var problems = new ArrayList<String>();
+            List<Integer> path = List.of();
+            for (int value : parseValues()) {
+                try {
+                    path = bst.insert(value);
+                    added.add(Integer.toString(value));
+                } catch (IllegalArgumentException exception) {
+                    problems.add(exception.getMessage());
+                }
+            }
+            if (!added.isEmpty()) {
+                bstChanged(before, "Eingefügt: " + String.join(" ", added) + " · Weg für " + path.getLast() + ": "
+                        + String.join(" → ", path.stream().map(String::valueOf).toList())
+                        + (path.size() == 1 ? " (neue Wurzel)" : ""));
+                animate(path, true);
+                values.setText("");
+            }
+            if (!problems.isEmpty()) warn(String.join(" ", problems));
+        } catch (IllegalArgumentException exception) {
+            warn(exception.getMessage());
+        }
+    }
+
+    void searchValue() {
+        if (mode() != Mode.BST) return;
+        try {
+            int value = parseValues().getFirst();
+            var search = bst.search(value);
+            animate(search.path(), search.found());
+            String path = String.join(" → ", search.path().stream().map(String::valueOf).toList());
+            if (search.found()) {
+                say(value + " gefunden nach " + search.path().size() + " Vergleichen: " + path);
+            } else if (search.path().isEmpty()) {
+                say("Der Baum ist leer; " + value + " ist nicht enthalten.");
+            } else {
+                int last = search.path().getLast();
+                say(value + " nicht gefunden: " + path + ". Hier müsste es als " + (value < last ? "linkes" : "rechtes")
+                        + " Kind von " + last + " stehen.");
+            }
+        } catch (IllegalArgumentException exception) {
+            warn(exception.getMessage());
+        }
+    }
+
+    void deleteValues() {
+        if (mode() != Mode.BST) return;
+        try {
+            var before = snapshot();
+            var wanted = parseValues();
+            for (int value : wanted) {
+                if (!bst.contains(value)) throw new IllegalArgumentException("Der Wert " + value + " ist nicht im Baum.");
+            }
+            var texts = new ArrayList<String>();
+            for (int value : wanted) texts.add(bst.delete(value));
+            bstChanged(before, String.join(" ", texts));
+            clearHighlight();
+            values.setText("");
+        } catch (IllegalArgumentException exception) {
+            warn(exception.getMessage());
+        }
+    }
+
+    void randomTree() {
+        if (mode() != Mode.BST) return;
+        var before = snapshot();
+        bst.clear();
+        var pool = new ArrayList<Integer>();
+        for (int i = 1; i < 100; i++) pool.add(i);
+        java.util.Collections.shuffle(pool, random);
+        var used = pool.subList(0, 10);
+        for (int value : used) bst.insert(value);
+        bstChanged(before, "Zufällige Reihenfolge: " + String.join(" ", used.stream().map(String::valueOf).toList())
+                + ". Meist bleibt der Baum recht flach.");
+        clearHighlight();
+    }
+
+    void degenerateTree() {
+        if (mode() != Mode.BST) return;
+        var before = snapshot();
+        bst.clear();
+        for (int value = 10; value <= 80; value += 10) bst.insert(value);
+        bstChanged(before, "Sortiert eingefügt (10 20 … 80): Jeder Wert wird rechtes Kind des vorigen – "
+                + "der Baum ist zur Liste entartet, Suchen dauert so lange wie in einer Liste.");
+        clearHighlight();
+    }
+
+    void clearBst() {
+        if (mode() != Mode.BST) return;
+        var before = snapshot();
+        bst.clear();
+        bstChanged(before, "Suchbaum geleert.");
+        clearHighlight();
+    }
+
+    void transferCode() {
+        if (mode() != Mode.BST) return;
+        if (bst.isEmpty()) {
+            warn("Der Suchbaum ist leer; erst Zahlen einfügen.");
+            return;
+        }
+        if (codeSink == null) {
+            warn("Hier lässt sich kein Code übernehmen.");
+            return;
+        }
+        if (codeSink.test(bst.javaCode())) {
+            say("Java-Code mit Klasse Knoten übernommen (Werte " + String.join(" ",
+                    bst.insertionOrder().stream().map(String::valueOf).toList())
+                    + "). Dialog schließen und ausführen: Strukturansicht und Aufrufbaum zeigen, wie der Baum entsteht.");
+        } else {
+            say("Code nicht ersetzt.");
+        }
+    }
+
+    private void animate(List<Integer> path, boolean found) {
+        highlight = path.stream().map(String::valueOf).toList();
+        highlightFound = found;
+        highlightShown = 1;
+        animation.restart();
+        canvas.repaint();
+    }
+
+    private void clearHighlight() {
+        animation.stop();
+        highlight = List.of();
+        highlightShown = 0;
+    }
+
+    /** Animation sofort beenden (Tests, Screenshots). */
+    void finishAnimation() {
+        animation.stop();
+        highlightShown = highlight.size();
+        canvas.repaint();
     }
 
     private void importFile() {
@@ -419,6 +901,7 @@ final class GraphEditor extends JPanel {
     private GraphSpec.Edge edgeAt(Point2D point) {
         GraphSpec.Edge best = null;
         double nearest = 7;
+        if (mode() != Mode.GRAPH) return null;
         for (var edge : draft().edges()) {
             double distance = Line2D.ptSegDist(pixel(edge.from()).getX(), pixel(edge.from()).getY(),
                     pixel(edge.to()).getX(), pixel(edge.to()).getY(), point.getX(), point.getY());
@@ -432,7 +915,23 @@ final class GraphEditor extends JPanel {
 
     private void showMenu(MouseEvent event, String node, GraphSpec.Edge edge) {
         var menu = new JPopupMenu();
-        if (node != null) {
+        if (node != null && mode() == Mode.TREE) {
+            selectedNode = node;
+            selectedEdge = null;
+            menu.add(item("Kind hinzufügen", this::addChild));
+            menu.add(item("Nach links", () -> moveChild(-1)));
+            menu.add(item("Nach rechts", () -> moveChild(1)));
+            menu.add(item("Umbenennen …", this::renameSelected));
+            menu.add(item("Als Wurzel", this::startSelected));
+            menu.add(item("Teilbaum löschen", this::deleteSelected));
+        } else if (node != null && mode() == Mode.BST) {
+            selectedNode = node;
+            values.setText(node);
+            menu.add(item("Suchen", this::searchValue));
+            menu.add(item("Löschen", this::deleteValues));
+        } else if (mode() != Mode.GRAPH) {
+            return;
+        } else if (node != null) {
             selectedNode = node;
             selectedEdge = null;
             menu.add(item("Umbenennen …", this::renameSelected));
@@ -475,7 +974,10 @@ final class GraphEditor extends JPanel {
             if (node == null) return;
             selectedNode = node;
             selectedEdge = null;
-            if (edgeMode.isSelected() || event.isShiftDown()) {
+            if (mode() != Mode.GRAPH && event.isShiftDown()) {
+                warn("Im " + mode().label() + " entstehen Kanten über „Kind hinzufügen“ bzw. das Einfügen von Zahlen.");
+            }
+            if (mode() == Mode.GRAPH && (edgeMode.isSelected() || event.isShiftDown())) {
                 edgeFrom = node;
                 cursor = point;
             } else {
@@ -525,6 +1027,7 @@ final class GraphEditor extends JPanel {
             } else if (dragNode != null && moved) {
                 remember(beforeDrag);
                 changed();
+                if (mode() != Mode.GRAPH) say("Verschoben. Bei der nächsten Strukturänderung ordnet das Baum-Layout neu an.");
             }
             edgeFrom = null;
             dragNode = null;
@@ -539,9 +1042,27 @@ final class GraphEditor extends JPanel {
             if (node != null) {
                 selectedNode = node;
                 selectedEdge = null;
-                if (event.getClickCount() >= 2) renameSelected();
-                else say("Knoten " + node + " ausgewählt.");
+                if (mode() == Mode.BST) {
+                    values.setText(node);
+                    say("Knoten " + node + " ausgewählt (Wert steht im Eingabefeld: Suchen oder Löschen).");
+                } else if (event.getClickCount() >= 2) {
+                    renameSelected();
+                } else {
+                    say("Knoten " + node + " ausgewählt.");
+                }
+                if (mode() == Mode.TREE) info.setText(infoText());
                 canvas.repaint();
+                return;
+            }
+            if (mode() == Mode.TREE) {
+                if (event.getClickCount() >= 2) addChild();
+                else say("Doppelklick auf eine freie Stelle hängt ein Kind an "
+                        + (selectedNode == null ? "die Wurzel." : selectedNode + "."));
+                return;
+            }
+            if (mode() == Mode.BST) {
+                values.requestFocusInWindow();
+                say("Zahlen oben eintippen und mit Enter einfügen.");
                 return;
             }
             GraphSpec.Edge edge = edgeAt(point);
@@ -586,7 +1107,15 @@ final class GraphEditor extends JPanel {
             g.fillRect(0, 0, getWidth(), getHeight());
             double radius = radius();
             boolean directedGraph = draft().directed();
+            var shown = highlight.subList(0, Math.min(highlightShown, highlight.size()));
+            if (mode() == Mode.BST) placeholders(g, radius);
             for (var edge : draft().edges()) {
+                if (GraphSpec.PLACEHOLDER.equals(edge.to())) continue;
+                int at = shown.indexOf(edge.from());
+                if (at >= 0 && at + 1 < shown.size() && shown.get(at + 1).equals(edge.to())) {
+                    GraphPainter.edge(g, pixel(edge.from()), pixel(edge.to()), radius, 0, Theme.GOLD, 3.4f, true, null);
+                    continue;
+                }
                 boolean selected = edge.equals(selectedEdge);
                 double offset = directedGraph && draft().hasEdge(edge.to(), edge.from()) ? 5 : 0;
                 GraphPainter.edge(g, pixel(edge.from()), pixel(edge.to()), radius, offset,
@@ -604,6 +1133,15 @@ final class GraphEditor extends JPanel {
                 Point2D point = pixel(node);
                 boolean selected = node.equals(selectedNode);
                 boolean start = node.equals(draft().start());
+                int step = shown.indexOf(node);
+                if (step >= 0) {
+                    boolean goal = step == highlight.size() - 1 && shown.size() == highlight.size();
+                    Color ring = goal ? (highlightFound ? Theme.GREEN : Theme.RED) : Theme.GOLD;
+                    GraphPainter.node(g, point, radius, node, Theme.GOLD_SURFACE, ring, 3f);
+                    GraphPainter.badge(g, point, radius, Integer.toString(step + 1), ring, Theme.BG);
+                    if (start) GraphPainter.caption(g, point, radius, "Wurzel", Theme.BLUE);
+                    continue;
+                }
                 if (selected) {
                     g.setColor(Theme.GOLD_SURFACE.brighter());
                     g.setStroke(new BasicStroke(1.3f));
@@ -611,14 +1149,47 @@ final class GraphEditor extends JPanel {
                 }
                 GraphPainter.node(g, point, radius, node, selected ? Theme.GOLD_SURFACE : Theme.SURFACE,
                         selected ? Theme.GOLD : start ? Theme.BLUE : Theme.DIM, start ? 2.4f : 1.4f);
-                if (start) GraphPainter.caption(g, point, radius, "Start", Theme.BLUE);
+                if (start) GraphPainter.caption(g, point, radius, mode() == Mode.GRAPH ? "Start" : "Wurzel", Theme.BLUE);
             }
             if (draft().nodes().isEmpty()) {
                 g.setFont(Theme.label("", 14, false, Theme.MUTED).getFont());
                 g.setColor(Theme.MUTED);
-                g.drawString("Klicke hier, um den ersten Knoten anzulegen.", 24, 36);
+                g.drawString(switch (mode()) {
+                    case GRAPH -> "Klicke hier, um den ersten Knoten anzulegen.";
+                    case TREE -> "Doppelklick hier legt die Wurzel an.";
+                    case BST -> "Oben Zahlen eintippen, z. B. 50 30 70 20 40, und Enter drücken.";
+                }, 24, 36);
             }
             g.dispose();
+        }
+
+        /** Fehlendes linkes oder rechtes Kind: gestrichelter Kreis gespiegelt zum vorhandenen Kind. */
+        private void placeholders(Graphics2D g, double radius) {
+            var dash = new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10f, new float[] {4f, 4f}, 0f);
+            for (String node : draft().nodes()) {
+                var kids = draft().edges().stream().filter(edge -> edge.from().equals(node)).map(GraphSpec.Edge::to).toList();
+                String present = kids.size() == 1 ? kids.getFirst()
+                        : kids.size() == 2 && kids.getFirst().equals(GraphSpec.PLACEHOLDER) ? kids.get(1) : null;
+                if (present == null || draft().position(present) == null) continue;
+                Point2D parent = pixel(node);
+                Point2D child = pixel(present);
+                var ghost = new Point2D.Double(2 * parent.getX() - child.getX(), child.getY());
+                double small = radius * 0.72;
+                double length = parent.distance(ghost);
+                if (length <= radius + small) continue;
+                double dx = (ghost.getX() - parent.getX()) / length;
+                double dy = (ghost.getY() - parent.getY()) / length;
+                g.setColor(Theme.DIM);
+                g.setStroke(dash);
+                g.draw(new Line2D.Double(parent.getX() + dx * (radius + 3), parent.getY() + dy * (radius + 3),
+                        ghost.getX() - dx * (small + 2), ghost.getY() - dy * (small + 2)));
+                g.draw(GraphPainter.circle(ghost, small));
+                g.setFont(Theme.sans(java.awt.Font.BOLD, Theme.scaled(11)));
+                String label = ghost.getX() < parent.getX() ? "links leer" : "rechts leer";
+                var metrics = g.getFontMetrics();
+                g.drawString(label, (float) (ghost.getX() - metrics.stringWidth(label) / 2.0),
+                        (float) (ghost.getY() + small + metrics.getAscent() + 1));
+            }
         }
     }
 }

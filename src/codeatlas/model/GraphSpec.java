@@ -20,24 +20,42 @@ import java.util.Objects;
 public record GraphSpec(List<String> nodes, List<Edge> edges, String start, boolean directed,
                         Map<String, Pos> positions, Mode mode, List<String> leftGaps) {
     public static final int MAX_NODES = 26;
-    /** Platzhalter im Textformat für ein fehlendes linkes Kind im BST. */
-    public static final String GAP = "-";
+    /**
+     * Platzhalter im Textformat für ein fehlendes linkes Kind im BST ({@code kante P -}).
+     * Im Record steht er nie in {@code edges}, sondern in {@code leftGaps}; Kanten mit diesem Ziel
+     * werden beim Erzeugen (nur im BST) automatisch in {@code leftGaps} überführt.
+     */
+    public static final String PLACEHOLDER = "-";
+    public static final String GAP = PLACEHOLDER;
 
-    /** Darstellungs- und Bedeutungsmodus des Testgraphen. */
+    /** Art des Testgraphen; Bäume sind gerichtet (Eltern → Kind), der Startknoten ist die Wurzel. */
     public enum Mode {
-        GRAPH, BAUM, BST;
+        GRAPH("graph", "Graph"), TREE("baum", "Baum"), BST("bst", "Binärer Suchbaum");
 
-        public String word() {
-            return name().toLowerCase(Locale.ROOT);
+        private final String keyword;
+        private final String label;
+
+        Mode(String keyword, String label) {
+            this.keyword = keyword;
+            this.label = label;
         }
 
-        public static Mode of(String word) {
+        public String keyword() {
+            return keyword;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public static Mode of(String keyword) {
             for (Mode mode : values()) {
-                if (mode.word().equals(word.toLowerCase(Locale.ROOT))) return mode;
+                if (mode.keyword.equalsIgnoreCase(keyword)) return mode;
             }
-            throw new IllegalArgumentException("modus graph, baum oder bst erwartet: " + word);
+            throw new IllegalArgumentException("modus graph, baum oder bst erwartet");
         }
     }
+
     public static final int MAX_WEIGHT = 9999;
 
     /** Kante mit Gewicht (Standard 1). */
@@ -62,10 +80,31 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
         this(nodes, edges, start, directed, positions, Mode.GRAPH, List.of());
     }
 
+    /** Baum-Konstruktor: Platzhalter-Kanten {@code P -} (nur bst) werden zu {@code leftGaps}. */
+    public GraphSpec(List<String> nodes, List<Edge> edges, String start, boolean directed,
+                     Map<String, Pos> positions, Mode mode) {
+        this(nodes, edges, start, directed, positions, mode, List.of());
+    }
+
     public GraphSpec {
         nodes = List.copyOf(nodes);
         mode = mode == null ? Mode.GRAPH : mode;
-        leftGaps = List.copyOf(new LinkedHashSet<>(leftGaps));
+        var gaps = new LinkedHashSet<>(leftGaps);
+        var real = new ArrayList<Edge>();
+        for (Edge edge : edges) {
+            if (!PLACEHOLDER.equals(edge.to())) {
+                real.add(edge);
+                continue;
+            }
+            if (mode != Mode.BST) throw new IllegalArgumentException("Der Platzhalter „-“ ist nur im Modus bst erlaubt.");
+            String parent = edge.from();
+            if (!gaps.add(parent)) throw new IllegalArgumentException("Platzhalter doppelt bei " + parent);
+            if (real.stream().anyMatch(e -> e.from().equals(parent))) {
+                throw new IllegalArgumentException("Platzhalter „kante " + parent + " -“ muss vor den Kindern von " + parent + " stehen");
+            }
+        }
+        edges = real;
+        leftGaps = List.copyOf(gaps);
         if (mode != Mode.GRAPH) directed = true;
         if (!leftGaps.isEmpty() && mode != Mode.BST) {
             throw new IllegalArgumentException("Der Platzhalter „-“ ist nur im Modus bst erlaubt.");
@@ -108,6 +147,30 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
         for (String gap : leftGaps) {
             if (!nodes.contains(gap)) throw new IllegalArgumentException("Platzhalter an unbekanntem Knoten: " + gap);
         }
+        if (mode != Mode.GRAPH) {
+            String problem = Trees.problem(nodes, treeEdges(nodes, edges, leftGaps), start, mode);
+            if (problem != null) throw new IllegalArgumentException(problem);
+        }
+    }
+
+    /**
+     * Kanten mit eingefügten Platzhaltern {@code P -} (vor dem ersten Kind von P) – die Sicht, die
+     * Baum-Algorithmen und der Editor-Entwurf erwarten. Im Graph-Modus identisch mit {@link #edges()}.
+     */
+    public List<Edge> treeEdges() {
+        return treeEdges(nodes, edges, leftGaps);
+    }
+
+    private static List<Edge> treeEdges(List<String> nodes, List<Edge> edges, List<String> leftGaps) {
+        if (leftGaps.isEmpty()) return edges;
+        var pending = new LinkedHashSet<>(leftGaps);
+        var result = new ArrayList<Edge>();
+        for (Edge edge : edges) {
+            if (pending.remove(edge.from())) result.add(new Edge(edge.from(), PLACEHOLDER));
+            result.add(edge);
+        }
+        for (String gap : pending) result.add(new Edge(gap, PLACEHOLDER));
+        return List.copyOf(result);
     }
 
     /** Kopie mit anderem Modus (graph, baum, bst); Platzhalter bleiben nur im BST erhalten. */
@@ -167,7 +230,7 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
     /** Lesbares Textformat für Export und Import (Zeilen: gerichtet, start, knoten, kante). */
     public String toText() {
         var text = new StringBuilder("# CodeAtlas-Graph\n");
-        if (mode != Mode.GRAPH) text.append("modus ").append(mode.word()).append('\n');
+        if (mode != Mode.GRAPH) text.append("modus ").append(mode.keyword()).append('\n');
         text.append("gerichtet ").append(directed ? "ja" : "nein").append('\n');
         text.append("start ").append(start).append('\n');
         for (String node : nodes) {
@@ -190,13 +253,18 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
     }
 
     public static GraphSpec fromText(String text) {
+        return fromText(text, Mode.GRAPH);
+    }
+
+    /** Wie {@link #fromText(String)}; ohne Zeile {@code modus} gilt fallback. */
+    public static GraphSpec fromText(String text, Mode fallback) {
         var nodes = new ArrayList<String>();
         var edges = new ArrayList<Edge>();
         var positions = new LinkedHashMap<String, Pos>();
         var gaps = new ArrayList<String>();
         String start = null;
         boolean directed = false;
-        Mode mode = Mode.GRAPH;
+        Mode mode = fallback == null ? Mode.GRAPH : fallback;
         int number = 0;
         for (String raw : text.split("\\R", -1)) {
             number++;
@@ -226,7 +294,7 @@ public record GraphSpec(List<String> nodes, List<Edge> edges, String start, bool
                             if (part.length != 3) fail("Platzhalter „-“ hat kein Gewicht");
                             String parent = part[1];
                             if (edges.stream().anyMatch(edge -> edge.from().equals(parent)) || gaps.contains(parent)) {
-                                fail("„kante " + parent + " -“ muss vor den Kindern von " + parent + " stehen");
+                                fail("Platzhalter „kante " + parent + " -“ muss vor den Kindern von " + parent + " stehen");
                             }
                             gaps.add(parent);
                             continue;

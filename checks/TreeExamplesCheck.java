@@ -51,7 +51,7 @@ public class TreeExamplesCheck {
         check(old.mode() == Mode.GRAPH && old.leftGaps().isEmpty() && !old.toText().contains("modus"), "Altformat");
         var plain = GraphSpec.parse("A B C", "A-B:7 B-C", "A", true);
         check(GraphSpec.decode(plain.encode()).equals(plain), "Altkodierung");
-        check(GraphSpec.fromText("modus BAUM\nknoten A\n").mode() == Mode.BAUM, "Groß-/Kleinschreibung");
+        check(GraphSpec.fromText("modus BAUM\nknoten A\n").mode() == Mode.TREE, "Groß-/Kleinschreibung");
         expectFailure(() -> GraphSpec.fromText("knoten A\nknoten B\nkante A -\nkante A B\n"), "bst", "Platzhalter ohne bst");
         expectFailure(() -> GraphSpec.fromText("modus bst\nknoten A\nknoten B\nkante A B\nkante A -\n"), "vor den Kindern",
                 "Platzhalter nach dem Kind");
@@ -98,10 +98,14 @@ public class TreeExamplesCheck {
         check(run(Examples.HOEHE.source(), ownSwapped).equals("Höhe: 3"), "Höhe umgeordnet");
 
         expectVisits(Examples.INORDER, Examples.INORDER.graph(), "1 3 4 6 7 8 10 13 14");
-        // Kinder von 8 vertauscht: jetzt ist 10 links, 3 rechts.
-        var swappedBst = GraphSpec.fromText(Examples.INORDER.graph().toText()
-                .replace("kante 8 3\nkante 8 10\n", "kante 8 10\nkante 8 3\n"));
-        expectVisits(Examples.INORDER, swappedBst, "10 13 14 8 1 3 4 6 7");
+        // Kinder von 8 vertauscht: verletzt die Suchbaum-Regel und wird beim Einlesen abgewiesen.
+        try {
+            GraphSpec.fromText(Examples.INORDER.graph().toText()
+                    .replace("kante 8 3\nkante 8 10\n", "kante 8 10\nkante 8 3\n"));
+            check(false, "Vertauschter BST müsste abgewiesen werden");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("Suchbaum-Regel"), expected.getMessage());
+        }
         // Entarteter BST (nur rechte Kinder) als zweiter Baum.
         var chain = GraphSpec.fromText("""
                 modus bst
