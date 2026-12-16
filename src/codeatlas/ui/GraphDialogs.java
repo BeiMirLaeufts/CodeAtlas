@@ -33,7 +33,13 @@ final class GraphDialogs {
 
     /** Öffnet den Editor; null bei Abbruch. Ungültige Graphen lassen den Dialog offen. */
     static GraphSpec editGraph(Component parent, GraphSpec current) {
+        return editGraph(parent, current, null);
+    }
+
+    /** Wie oben; codeSink nimmt den Java-Code aus „Als Java-Code übernehmen“ (false: nicht ersetzt). */
+    static GraphSpec editGraph(Component parent, GraphSpec current, java.util.function.Predicate<String> codeSink) {
         var editor = new GraphEditor(current);
+        editor.codeSink(codeSink);
         editor.setBorder(Theme.padding(12, 12, 12));
         while (JOptionPane.showConfirmDialog(parent, editor, "Testgraph bearbeiten",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {

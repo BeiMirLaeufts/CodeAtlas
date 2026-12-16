@@ -819,12 +819,25 @@ final class Workbench extends JPanel {
     }
 
     private void editGraph() {
-        GraphSpec edited = GraphDialogs.editGraph(this, graph);
+        GraphSpec edited = GraphDialogs.editGraph(this, graph, this::takeTreeCode);
         if (edited == null) return;
         graph = edited;
         views.setSelectedIndex(0);
         persistSettings();
         invalidateRun("Testgraph geändert · erneut ausführen");
+    }
+
+    /** „Als Java-Code übernehmen“ aus dem Suchbaum-Editor; fragt bei ungespeicherten Änderungen nach. */
+    boolean takeTreeCode(String code) {
+        if (!confirmReplace()) return false;
+        project.loadSingle("Main.java", code);
+        file.setText(project.describe());
+        filePath = null;
+        roles = GraphRoles.AUTO;
+        graphCanvas.roles(roles);
+        selectDefaultView();
+        invalidateRun("Suchbaum als Java-Code übernommen");
+        return true;
     }
 
     private void editRoles() {
