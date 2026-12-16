@@ -51,7 +51,7 @@ public class WorkbenchCheck {
                 }
             }
             check(found, "Der Zustand aus der Skizze fehlt in der UI");
-            check(find(app, JLabel.class, label -> label.getText().contains("A → C")) != null,
+            check(find(app, JTextArea.class, label -> label.getText().contains("A → C")) != null,
                     "Die Kantenanzeige ist nicht synchron");
         });
         SwingUtilities.invokeAndWait(() -> {

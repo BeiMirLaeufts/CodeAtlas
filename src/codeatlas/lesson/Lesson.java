@@ -21,7 +21,12 @@ public final class Lesson {
 
     private static GraphSpec spec(String[] args) {
         if (currentSpec == null) {
-            currentSpec = args.length == 0 ? GraphSpec.sample() : GraphSpec.decode(args[0]);
+            // Der Testgraph kommt über die Systemeigenschaft; args bleibt für das Programm leer.
+            String encoded = System.getProperty("codeatlas.graph");
+            if (encoded == null && args != null && args.length > 0) {
+                encoded = args[0];
+            }
+            currentSpec = encoded == null || encoded.isBlank() ? GraphSpec.sample() : GraphSpec.decode(encoded);
         }
         return currentSpec;
     }

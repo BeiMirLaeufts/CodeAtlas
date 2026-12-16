@@ -1,0 +1,5 @@
+# Skripte behalten ihre Zeilenenden, Quelltexte sind UTF-8 mit LF
+*.cmd text eol=crlf
+*.command text eol=lf
+*.sh text eol=lf
+*.java text eol=lf
