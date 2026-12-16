@@ -84,8 +84,9 @@ public final class Trees {
 
     private static String bstProblem(List<String> nodes, List<Edge> edges, String start) {
         for (String node : nodes) {
-            if (!node.matches("-?\\d{1,9}")) {
-                return "Im binären Suchbaum müssen alle Knoten ganze Zahlen sein: " + node;
+            if (!node.matches("0|[1-9]\\d{0,8}")) {
+                return "Im binären Suchbaum müssen alle Knoten ganze Zahlen von 0 bis 999999999 ohne führende Nullen sein: "
+                        + node;
             }
         }
         var sides = new HashMap<String, Integer[]>();
@@ -452,7 +453,11 @@ public final class Trees {
 
         /** Fügt ein und liefert den Suchpfad bis zum neuen Knoten. Duplikate werden abgelehnt. */
         public List<Integer> insert(int value) {
-            if (Math.abs((long) value) > 999_999_999L) throw new IllegalArgumentException("Zahl zu groß: " + value);
+            if (value < 0) {
+                throw new IllegalArgumentException("Negative Zahlen wie " + value + " sind im Baum-Editor nicht möglich "
+                        + "(Knotennamen bestehen nur aus Ziffern). Bitte Zahlen ab 0 verwenden.");
+            }
+            if (value > 999_999_999) throw new IllegalArgumentException("Zahl zu groß: " + value);
             var search = search(value);
             if (search.found()) {
                 throw new IllegalArgumentException("Der Wert " + value + " ist schon im Baum. "

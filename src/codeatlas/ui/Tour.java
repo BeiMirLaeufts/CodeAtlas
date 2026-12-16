@@ -234,7 +234,8 @@ final class Tour {
                 "Java", tour -> tour.bounds(tour.timelineCard())));
         steps.add(new Step("Der Zustand",
                 "Hier siehst du, was im Speicher passiert: Variablen mit ihren Werten, Strukturen wie Listen "
-                        + "und Warteschlangen und, wenn das Programm einen Graphen nutzt, den Graphen.",
+                        + "und Warteschlangen und, wenn das Programm einen Graphen nutzt, den Graphen. Im Graph-Editor "
+                        + "baust du auch Bäume und binäre Suchbäume und übernimmst sie als Java-Code.",
                 "Java", tour -> tour.union(tour.bounds(tour.visualCard()), tour.bounds(tour.stateCard()))));
         steps.add(new Step("Probleme, Ausgabe, Eingabe",
                 "Bei Fehlern erklärt dir „Probleme“ in einfachen Worten, was schiefging. „Ausgabe“ zeigt, "

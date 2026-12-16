@@ -349,12 +349,17 @@ final class Workbench extends JPanel {
     private void wireActions() {
         examples.addActionListener(event -> {
             var menu = new JPopupMenu();
-            for (Examples example : Examples.values()) {
-                var item = new JMenuItem(example.toString());
-                item.addActionListener(choice -> {
-                    if (confirmReplace()) loadExample(example);
-                });
-                menu.add(item);
+            for (String group : Examples.GROUPS) {
+                var submenu = new javax.swing.JMenu(group);
+                for (Examples example : Examples.values()) {
+                    if (!example.group().equals(group)) continue;
+                    var item = new JMenuItem(example.toString());
+                    item.addActionListener(choice -> {
+                        if (confirmReplace()) loadExample(example);
+                    });
+                    submenu.add(item);
+                }
+                if (submenu.getItemCount() > 0) menu.add(submenu);
             }
             menu.show(examples, 0, examples.getHeight());
         });

@@ -44,6 +44,9 @@ final class HelpMenu {
                 {mod + "+F", "Im Code suchen"},
                 {mod + "+S", "Speichern"},
                 {mod + "+Plus / Minus / 0", "Schrift größer / kleiner / normal"},
+                {"Graph-Editor:  Einfg", "Im Baum-Modus ein Kind an den gewählten Knoten hängen"},
+                {"Graph-Editor:  Strg+←  /  Strg+→", "Im Baum-Modus Kinder umordnen"},
+                {"Graph-Editor:  Entf  /  Strg+Z", "Auswahl (im Baum: Teilbaum) löschen / rückgängig"},
         };
     }
 

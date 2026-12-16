@@ -747,6 +747,22 @@ public enum Examples {
         this.graph = GraphSpec.fromText(graphText);
     }
 
+    /** Themen für das gegliederte Beispielmenü, in Menüreihenfolge. */
+    public static final java.util.List<String> GROUPS =
+            java.util.List.of("Grundlagen", "Sortieren und Suchen", "Rekursion", "Graphen", "Bäume", "Datenstrukturen");
+
+    /** Thema dieses Beispiels (einer der Einträge aus {@link #GROUPS}). */
+    public String group() {
+        return switch (this) {
+            case ARRAY -> "Grundlagen";
+            case BUBBLE, SELECTION, INSERTION, BINARY_SEARCH -> "Sortieren und Suchen";
+            case FIBONACCI, HANOI, MERGESORT -> "Rekursion";
+            case BFS, DFS, DIJKSTRA, TOPOLOGISCH, KOMPONENTEN, KRUSKAL, PRIM -> "Graphen";
+            case PREORDER, INORDER, POSTORDER, LEVELORDER, HOEHE, TREE -> "Bäume";
+            default -> "Datenstrukturen";
+        };
+    }
+
     /** Passender Testgraph für das Beispiel, oder null, wenn der bisherige Graph bleiben soll. */
     public GraphSpec graph() {
         return graph;

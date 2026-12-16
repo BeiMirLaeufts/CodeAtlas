@@ -53,6 +53,8 @@ public class TreeCheck {
         expectProblem("modus baum\nknoten A\nknoten B\nknoten C\nkante A B\n", "nicht zusammenhängend: C");
         expectProblem("modus bst\nknoten 50\nknoten 60\nkante 50 60\nkante 50 70\nknoten 70\n", "Suchbaum-Regel");
         expectProblem("modus bst\nknoten 50\nknoten X\nkante 50 X\n", "ganze Zahlen");
+        // Führende Nullen führten früher zu einer NullPointerException statt einer Meldung.
+        expectProblem("modus bst\nknoten 007\nknoten 3\nkante 007 3\n", "führende Nullen");
         expectProblem("modus bst\nknoten 50\nknoten 60\nkante 50 60\nkante 50 -\n", "Platzhalter");
         // Ungerichteter Graph als Baum: Kanten werden von der Wurzel weg ausgerichtet, Kreise erkannt.
         var undirected = GraphSpec.parse("A B C D", "B-A A-C C-D", "A", false);
@@ -230,6 +232,17 @@ public class TreeCheck {
         single.insert(9);
         check(single.delete(5).contains("Wurzel") && single.root() == 9, "Wurzel mit einem Kind");
 
+        // Negative Zahlen lassen sich nicht als Knotennamen speichern: sofort ablehnen, Baum bleibt unverändert.
+        var negative = new Trees.Bst();
+        negative.insert(4);
+        try {
+            negative.insert(-5);
+            throw new AssertionError("Negative Zahl angenommen");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("Negative") && negative.size() == 1, expected.getMessage());
+        }
+        check(negative.toSpec().nodes().equals(List.of("4")), "Baum nach abgelehnter negativer Zahl gültig");
+
         var sorted = new Trees.Bst();
         for (int v = 1; v <= 5; v++) sorted.insert(v);
         check(sorted.height() == 4 && sorted.avlViolation() == 3, "AVL verletzt an tiefstem Knoten: " + sorted.avlViolation());
@@ -318,6 +331,11 @@ public class TreeCheck {
         editor.valueField().setText("x");
         editor.insertValues();
         check(editor.message().contains("keine ganze Zahl"), editor.message());
+        editor.valueField().setText("-5 8");
+        editor.insertValues();
+        check(editor.message().contains("Negative") && editor.draft().nodes().equals(List.of("8")),
+                "Negative Zahl gemeldet, 8 eingefügt " + editor.message() + " " + editor.draft().nodes());
+        editor.clearBst();
         editor.valueField().setText("50 30 70 60");
         editor.insertValues();
         var taken = new ArrayList<String>();

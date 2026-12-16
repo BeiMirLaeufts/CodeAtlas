@@ -665,7 +665,7 @@ final class GraphEditor extends JPanel {
             selectedNode = name;
             structure(tree.toSpec(), Mode.TREE);
             say(parent == null ? "Wurzel " + name + " angelegt." : "Kind " + name + " an " + parent
-                    + " angehängt. Eigene Verschiebungen ersetzt das Baum-Layout bei jeder Strukturänderung.");
+                    + " angehängt; das Baum-Layout ordnet die Knoten neu an.");
         } catch (IllegalArgumentException exception) {
             warn(exception.getMessage());
         }
