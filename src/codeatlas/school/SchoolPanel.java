@@ -166,7 +166,7 @@ public final class SchoolPanel extends JPanel {
         form.add(Ui.label("Wie arbeitet ihr?", 15, true, Ui.TEXT));
         form.add(javax.swing.Box.createVerticalStrut(6));
         var local = Ui.radio("Lokal (ohne Internet)");
-        var online = Ui.radio("Klasse online (GitHub)");
+        var online = Ui.radio("Klasse online (Schulserver, Ordner oder GitHub)");
         var modes = new javax.swing.ButtonGroup();
         modes.add(local);
         modes.add(online);
@@ -291,7 +291,7 @@ public final class SchoolPanel extends JPanel {
 
             @Override
             public void startWizard() {
-                OnlineWizard.open(SchoolPanel.this, (access, password) -> {
+                StorageSetup.open(SchoolPanel.this, (access, password) -> {
                     login.code.setText(access.encode());
                     login.user.setText(codeatlas.school.online.Accounts.TEACHER_USER);
                     login.password.setText(new String(password));

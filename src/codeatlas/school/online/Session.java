@@ -109,7 +109,7 @@ public final class Session {
     }
 
     private void changeStudentPassword(String oldPassword, String newPassword, LoginException[] failure) throws IOException {
-        store.update(AccountFile.path(user), "Passwort geändert: " + user, current -> {
+        store.update(AccountFile.path(user), "CodeAtlas: Konto aktualisiert", current -> {
             if (current.isEmpty()) {
                 failure[0] = new LoginException(LoginException.Reason.WRONG_CREDENTIALS, LoginException.GENERIC);
                 return null;
@@ -123,7 +123,7 @@ public final class Session {
                 }
                 Accounts.setPassword(account, newPassword, keys.privateBlob());
                 account.mustChange = false;
-                return Optional.of(account.toBytes());
+                return Optional.of(account.toBytes(info.encPub()));
             } catch (IOException exception) {
                 throw new java.io.UncheckedIOException(exception);
             }

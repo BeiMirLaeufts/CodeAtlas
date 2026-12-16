@@ -322,7 +322,7 @@ public class OnlineSchoolCheck {
 
     // ---- Speicher-Konformität (gilt für FolderStore und GitHubStore) ----
 
-    private static void storeConformance(ClassStore store, String name) throws Exception {
+    static void storeConformance(ClassStore store, String name) throws Exception {
         check(store.read("a/b.txt").isEmpty() && store.list("a").isEmpty(), name + ": leer");
         String v1 = store.write("a/b.txt", "eins".getBytes(), "neu", null);
         check(new String(store.read("a/b.txt").orElseThrow().data()).equals("eins"), name + ": lesen");
@@ -405,15 +405,16 @@ public class OnlineSchoolCheck {
         Session teacher = Accounts.login(code, Accounts.TEACHER_USER, TEACHER_PW);
         check(teacher.role() == Role.LEHRER && teacher.className().equals("Klasse 10a"), "Lehrkraft-Login");
         var accounts = new Accounts(teacher);
-        var anna = accounts.create("Anna Müller", null, null);
+        check(Accounts.suggestUser("Anna Müller", Set.of("s01", "s03")).equals("s02"), "Vorschlag: Pseudonym statt Name");
+        var anna = accounts.create("Anna Müller", "anna.mueller", null);
         check(anna.user().equals("anna.mueller") && anna.startPassword().matches("[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}"), "Benutzername/Passwort-Format: " + anna.user() + " " + anna.startPassword());
         check(!anna.toString().contains(anna.startPassword()), "Created.toString zeigt Passwort nicht");
         var imported = accounts.importList("Name;Benutzer;Passwort\nBob Beispiel;bob\nCarla Cäsar;carla;Start-Passwort-1\n\nAnna Müller2;anna.mueller\nX;a b\n# Kommentar\nDora, Dörte\n");
         check(imported.created().size() == 3 && imported.problems().size() == 2, "Import: " + imported);
         var bob = imported.created().get(0);
         var carla = imported.created().get(1);
-        check(imported.created().get(2).user().equals("dora.doerte"), "Name mit Komma: " + imported.created().get(2).user());
-        accounts.delete("dora.doerte");
+        check(imported.created().get(2).user().equals("s01") && imported.created().get(2).displayName().equals("Dora, Dörte"), "Name mit Komma, Pseudonym: " + imported.created().get(2).user());
+        accounts.delete("s01");
         check(accounts.list().size() == 3 && accounts.list().stream().allMatch(Accounts.Info::valid), "Kontenliste");
         expect(IllegalArgumentException.class, "doppelter Benutzername", () -> accounts.create("Noch eine Anna", "anna.mueller", null));
         expect(IllegalArgumentException.class, "kurzes Passwort", () -> accounts.create("Eva", "eva", "kurz"));
@@ -655,5 +656,15 @@ public class OnlineSchoolCheck {
         String repoText = mock.everything();
         for (String secret : secrets) check(!repoText.contains(secret), "Geheimnis im Repo/Commit-Text: " + secret);
         ok("Keine Tokens/Passwörter in Ausnahmetexten, toString, Repo-Klartext und Commit-Meldungen");
+        // Datensparsamkeit: keine Klarnamen in Dateien (alle Bytes, auch ZIP-Inhalte) und Commit-Nachrichten
+        for (String name : new String[]{"Anna Müller", "Müller", "Bob Beispiel", "Beispiel", "Carla Cäsar", "Cäsar", "Dörte"}) {
+            check(!repoText.contains(name), "Klarname im Repo/Commit-Text: " + name);
+        }
+        for (String line : mock.commits) {
+            String commit = line.contains(" | ") ? line.substring(line.indexOf(" | ")) : "";
+            check(!commit.contains("anna") && !commit.contains("bob") && !commit.contains("carla"), "Commit-Nachricht nennt Kennung: " + commit);
+        }
+        check(teacher.backend().displayName("anna.mueller").equals("Anna Müller"), "Lehrkraft entschlüsselt Namen");
+        ok("Keine Klarnamen im Repository und in Commit-Nachrichten; Lehrkraft sieht Namen");
     }
 }

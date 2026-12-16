@@ -327,6 +327,33 @@ public class OnlineSchoolUiCheck {
         });
         shots("01_anmeldung", holder[0], 380, 620);
 
+        // ---- Speicherort wählen (Ordner) mit Datenschutz-Hinweis
+        var storageHolder = new StorageSetup[1];
+        var storageDone = new Object[1];
+        edt(() -> storageHolder[0] = new StorageSetup((access, pw) -> storageDone[0] = access, () -> storageDone[0] = "github", () -> { }));
+        StorageSetup storage = storageHolder[0];
+        Path sharedFolder = Files.createDirectories(home.resolve("netzlaufwerk"));
+        edt(() -> {
+            check(StorageSetup.EXPLAIN.contains("US-Anbieter") && StorageSetup.EXPLAIN.contains("Datenschutzbeauftragten"), "Erklärung Speicherort");
+            check(storage.webdav.isSelected() && !storage.finish.isEnabled(), "WebDAV vorausgewählt, Fertig gesperrt");
+            storage.github.doClick();
+            check(storage.finish.isEnabled() && storage.finish.getText().contains("GitHub"), "GitHub führt in den Assistenten");
+            storage.folder.doClick();
+            storage.path.setText(sharedFolder.toString());
+            storage.className.setText("Informatik Q1");
+            storage.password.setText(TEACHER_PW);
+            storage.repeat.setText(TEACHER_PW);
+            storage.setup.doClick();
+        });
+        waitFor(() -> storage.access() != null, "Ordner einrichten");
+        edt(() -> {
+            check(storage.classCode.getText().startsWith("CA2-") && storage.finish.isEnabled(), "Ordner-Klassencode");
+            storage.finish.doClick();
+            check(storageDone[0] instanceof codeatlas.school.online.ClassAccess, "Fertig liefert Zugang");
+        });
+        shots("02a_speicherort", storage, 640, 720);
+        ok("Speicherort: Erklärung, Ordner einrichten, CA2-Klassencode");
+
         // ---- Einrichtungsassistent
         var finished = new Object[2];
         var wizardHolder = new OnlineWizard[1];
@@ -427,17 +454,17 @@ public class OnlineSchoolUiCheck {
         ok("Anmeldung: falsches Passwort, Lehrkraft-Login, nur Code/Benutzername gemerkt");
 
         // ---- Konten
-        edt(() -> teacher.classPanel.create("Anna Müller", "", ""));
+        edt(() -> teacher.classPanel.create("Anna Müller", "anna.mueller", ""));
         settle();
         var annaPw = edtGet(() -> teacher.classPanel.lastShown().get(0).startPassword());
         secrets.add(annaPw);
         edt(() -> {
-            check(teacher.classPanel.lastShown().get(0).user().equals("anna.mueller"), "Benutzername aus dem Namen");
+            check(teacher.classPanel.lastShown().get(0).user().equals("anna.mueller"), "Benutzername übernommen");
             check(teacher.classPanel.infos().size() == 1, "Kontenliste");
         });
         String list = "Name;Benutzer;Passwort\nBob Beispiel;bob\nCarla Cäsar;carla;Start-Passwort-1\nX;a b\n# Kommentar\nDora Dörte\n";
         var preview = OnlineClassPanel.preview(list, Set.of("anna.mueller"));
-        check(preview.size() == 4 && preview.get(2).problem().contains("ungültig") && preview.get(3).user().equals("dora.doerte"),
+        check(preview.size() == 4 && preview.get(2).problem().contains("ungültig") && preview.get(3).user().equals("s01"),
                 "Importvorschau: " + preview);
         check(OnlineClassPanel.preview("Anna Müller;anna.mueller", Set.of("anna.mueller")).get(0).problem().contains("vergeben"), "Vorschau: doppelt");
         edt(() -> teacher.classPanel.importText(list));

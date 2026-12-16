@@ -99,7 +99,7 @@ public final class OnlineBackend implements SchoolBackend {
     }
 
     private static String message(String what, String id) {
-        return "CodeAtlas: " + what + " " + segment(id);
+        return "CodeAtlas: " + what; // neutral: keine Kennungen in Commit-Nachrichten
     }
 
     // ---- Aufgaben: Lehrkraft ----
@@ -364,7 +364,7 @@ public final class OnlineBackend implements SchoolBackend {
             String path = dir + "/" + time + (attempt > 1 ? "-" + attempt : "") + ".casub.enc";
             byte[] sealed = sealSubmission(submission, path);
             try {
-                store.write(path, sealed, "CodeAtlas: Abgabe " + session.user(), null);
+                store.write(path, sealed, "CodeAtlas: Abgabe", null);
                 return SubmitResult.SENT;
             } catch (ConflictException exists) {
                 if (attempt >= 20) throw exists;
@@ -409,7 +409,7 @@ public final class OnlineBackend implements SchoolBackend {
         for (Path file : queued()) {
             try {
                 Map<String, Object> entry = Json.parseObject(Files.readString(file, StandardCharsets.UTF_8));
-                store.write(Json.str(entry, "path"), Crypto.unb64(Json.str(entry, "data")), "CodeAtlas: Abgabe " + session.user(), null);
+                store.write(Json.str(entry, "path"), Crypto.unb64(Json.str(entry, "data")), "CodeAtlas: Abgabe", null);
                 Files.deleteIfExists(file);
                 sent++;
             } catch (ConflictException exists) {
@@ -543,7 +543,7 @@ public final class OnlineBackend implements SchoolBackend {
             var file = new LinkedHashMap<String, Object>();
             file.put("student", Crypto.b64(Crypto.seal(account.encPub, aad(path), plain)));
             file.put("teacher", Crypto.b64(Crypto.seal(session.info().encPub(), aad(path), plain)));
-            store.write(path, Crypto.utf8(Json.write(file)), "CodeAtlas: Rückmeldung " + feedback.student(), ClassStore.ANY);
+            store.write(path, Crypto.utf8(Json.write(file)), "CodeAtlas: Rückmeldung", ClassStore.ANY);
         } catch (Crypto.CryptoException exception) {
             throw new IOException("Verschlüsselung der Rückmeldung fehlgeschlagen.");
         }
@@ -606,7 +606,10 @@ public final class OnlineBackend implements SchoolBackend {
     public String displayName(String user) {
         try {
             AccountFile account = account(user);
-            return account == null ? user : account.displayName;
+            if (account == null) return user;
+            String name = session.role() == Role.LEHRER ? account.nameFor(session.keys())
+                    : user.equals(session.user()) ? session.displayName() : "";
+            return name.isEmpty() ? user : name;
         } catch (IOException exception) {
             return user;
         }

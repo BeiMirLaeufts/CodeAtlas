@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -37,6 +36,10 @@ public final class Accounts {
     public Accounts(Session teacher) {
         if (teacher.role() != Role.LEHRER) throw new IllegalArgumentException("Konten verwaltet nur die Lehrkraft.");
         this.teacher = teacher;
+    }
+
+    Session teacher() {
+        return teacher;
     }
 
     /** Ein neu angelegtes Konto samt Startpasswort (nur hier sichtbar; toString zeigt es nicht). */
@@ -78,6 +81,13 @@ public final class Accounts {
                 : studentLogin(store, repoName, info, name, password, key);
         if (session == null) throw fail(key);
         clearFailures(key);
+        if (session.role() == Role.LEHRER) {
+            try {
+                new Accounts(session).migrateNames();
+            } catch (IOException | RuntimeException exception) {
+                // Migration beim nächsten Login erneut versuchen; Anmeldung nicht blockieren.
+            }
+        }
         return session;
     }
 
@@ -116,7 +126,8 @@ public final class Accounts {
         if (account.disabled) {
             throw new LoginException(LoginException.Reason.DISABLED, "Dieses Konto ist gesperrt. Bitte die Lehrkraft fragen.");
         }
-        return new Session(Role.SCHUELER, user, account.displayName, store, info, keys, repoName, account.mustChange);
+        String own = account.nameForSelf(keys);
+        return new Session(Role.SCHUELER, user, own.isEmpty() ? user : own, store, info, keys, repoName, account.mustChange);
     }
 
     private static LoginException fail(String key) {
@@ -214,7 +225,7 @@ public final class Accounts {
     /**
      * Legt ein Schülerkonto an.
      *
-     * @param user          Benutzername (a-z, 0-9, Punkt, Strich; 2 bis 32 Zeichen) oder null: wird aus dem Namen gebildet
+     * @param user          Benutzername (a-z, 0-9, Punkt, Strich; 2 bis 32 Zeichen) oder null: nächstes freies Pseudonym (s01, s02, …)
      * @param startPassword Startpasswort (mindestens 8 Zeichen) oder null: wird erzeugt
      * @throws IllegalArgumentException Name ungültig oder schon vergeben
      */
@@ -246,7 +257,7 @@ public final class Accounts {
         }
         account.teacherSig = Crypto.sign(teacher.keys().sign().getPrivate(), account.signedText());
         try {
-            teacher.store().write(AccountFile.path(id), account.toBytes(), "Konto angelegt: " + id, null);
+            teacher.store().write(AccountFile.path(id), account.toBytes(teacher.info().encPub()), "CodeAtlas: Konto angelegt", null);
         } catch (ConflictException exception) {
             throw new IllegalArgumentException("Den Benutzernamen \"" + id + "\" gibt es schon.");
         }
@@ -257,15 +268,15 @@ public final class Accounts {
     public Created resetPassword(String user) throws IOException {
         String password = generatePassword();
         var result = new Created[1];
-        teacher.store().update(AccountFile.path(user), "Passwort zurückgesetzt: " + user, current -> {
+        teacher.store().update(AccountFile.path(user), "CodeAtlas: Konto aktualisiert", current -> {
             if (current.isEmpty()) throw new IllegalArgumentException("Das Konto \"" + user + "\" gibt es nicht.");
             try {
                 AccountFile account = AccountFile.parse(new ClassStore.Stored(current.get(), ""));
                 byte[] blob = Crypto.open(teacher.keys().enc(), account.escrowAad(), account.escrow);
                 setPassword(account, password, blob);
                 account.mustChange = true;
-                result[0] = new Created(account.user, account.displayName, password);
-                return Optional.of(account.toBytes());
+                result[0] = new Created(account.user, account.nameFor(teacher.keys()), password);
+                return Optional.of(account.toBytes(teacher.info().encPub()));
             } catch (Crypto.CryptoException | IOException exception) {
                 throw new IllegalStateException("Das Konto lässt sich nicht zurücksetzen (Treuhandkopie unlesbar).");
             }
@@ -274,12 +285,12 @@ public final class Accounts {
     }
 
     public void setDisabled(String user, boolean disabled) throws IOException {
-        teacher.store().update(AccountFile.path(user), (disabled ? "Konto gesperrt: " : "Konto entsperrt: ") + user, current -> {
+        teacher.store().update(AccountFile.path(user), "CodeAtlas: Konto aktualisiert", current -> {
             if (current.isEmpty()) throw new IllegalArgumentException("Das Konto \"" + user + "\" gibt es nicht.");
             try {
                 AccountFile account = AccountFile.parse(new ClassStore.Stored(current.get(), ""));
                 account.disabled = disabled;
-                return Optional.of(account.toBytes());
+                return Optional.of(account.toBytes(teacher.info().encPub()));
             } catch (IOException exception) {
                 throw new IllegalStateException(exception.getMessage());
             }
@@ -288,7 +299,34 @@ public final class Accounts {
 
     /** Löscht das Konto (Abgaben und Rückmeldungen bleiben im Repository erhalten). */
     public void delete(String user) throws IOException {
-        teacher.store().delete(AccountFile.path(user), "Konto gelöscht: " + user, ClassStore.ANY);
+        teacher.store().delete(AccountFile.path(user), "CodeAtlas: Konto gelöscht", ClassStore.ANY);
+    }
+
+    /**
+     * Datenschutz-Migration: Konten im alten Format (Anzeigename im Klartext) werden neu geschrieben, der Name
+     * verschlüsselt (an Lehrkraft und Konto) und der Klartext entfernt. Läuft automatisch nach jedem Lehrkraft-Login.
+     *
+     * @return Zahl der umgestellten Konten
+     */
+    public int migrateNames() throws IOException {
+        int changed = 0;
+        for (ClassStore.Entry entry : teacher.store().list("accounts")) {
+            if (entry.directory() || !entry.name().endsWith(".json")) continue;
+            boolean[] did = new boolean[1];
+            teacher.store().update(entry.path(), "CodeAtlas: Konto aktualisiert", current -> {
+                if (current.isEmpty()) return null;
+                try {
+                    AccountFile account = AccountFile.parse(new ClassStore.Stored(current.get(), ""));
+                    if (!account.legacyName) return null;
+                    did[0] = true;
+                    return Optional.of(account.toBytes(teacher.info().encPub()));
+                } catch (IOException damaged) {
+                    return null;
+                }
+            });
+            if (did[0]) changed++;
+        }
+        return changed;
     }
 
     public List<Info> list() throws IOException {
@@ -299,7 +337,7 @@ public final class Accounts {
             if (stored.isEmpty()) continue;
             try {
                 AccountFile account = AccountFile.parse(stored.get());
-                result.add(new Info(account.user, account.displayName, account.disabled, account.mustChange,
+                result.add(new Info(account.user, account.nameFor(teacher.keys()), account.disabled, account.mustChange,
                         account.signatureValid(teacher.info())));
             } catch (IOException exception) {
                 result.add(new Info(entry.name().replace(".json", ""), "(beschädigt)", false, false, false));
@@ -344,17 +382,16 @@ public final class Accounts {
         return new ImportResult(created, problems);
     }
 
-    /** Benutzername aus dem Namen: "Anna Müller" wird "anna.mueller"; bei Doppelungen mit Zahl dahinter. */
+    /**
+     * Vorschlag für eine Benutzerkennung: ein Pseudonym ohne Bezug zum Namen ("s01", "s02", …), die nächste freie
+     * Nummer. Die Kennung ist für alle mit Klassencode lesbar; Klarnamen gehören dort nicht hinein. Der Name wird
+     * nur noch für die Signatur der Methode übergeben und nicht verwendet.
+     */
     public static String suggestUser(String displayName, Set<String> taken) {
-        String ascii = displayName.strip().toLowerCase(Locale.ROOT).replace("ä", "ae").replace("ö", "oe")
-                .replace("ü", "ue").replace("ß", "ss");
-        ascii = Normalizer.normalize(ascii, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-        String base = ascii.replaceAll("[^a-z0-9]+", ".").replaceAll("^\\.+|\\.+$", "");
-        if (base.length() < 2) base = "schueler";
-        if (base.length() > 28) base = base.substring(0, 28);
-        String candidate = base;
-        for (int n = 2; taken.contains(candidate) || candidate.equals(TEACHER_USER); n++) candidate = base + n;
-        return candidate;
+        for (int n = 1; ; n++) {
+            String candidate = n < 100 ? String.format(Locale.ROOT, "s%02d", n) : "s" + n;
+            if (!taken.contains(candidate)) return candidate;
+        }
     }
 
     // ---- Zugangsblätter ----

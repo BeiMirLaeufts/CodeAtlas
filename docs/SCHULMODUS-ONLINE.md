@@ -1,7 +1,8 @@
-# Schulmodus online: Konten und GitHub-Speicher
+# Schulmodus online: Konten und gemeinsamer Speicher
 
 Paket `codeatlas.school.online` (nur JDK 21, keine Abhängigkeiten). Kein eigener Server: Als gemeinsamer Speicher dient
-ein **privates GitHub-Repository je Klasse**. Dieses Dokument beschreibt die öffentliche API (für die Oberfläche) und
+je Klasse ein **WebDAV-Ordner** (Schul-Nextcloud, Logineo NRW), ein **gemeinsamer Ordner** oder ein **privates
+GitHub-Repository**. Datenschutz für Lehrkräfte: [DATENSCHUTZ.md](DATENSCHUTZ.md). Dieses Dokument beschreibt die öffentliche API (für die Oberfläche) und
 das Sicherheitsmodell (ehrlich, mit Grenzen).
 
 ## Überblick der Klassen
@@ -10,10 +11,12 @@ das Sicherheitsmodell (ehrlich, mit Grenzen).
 |---|---|
 | `ClassStore` | Speicher-Schnittstelle: `read`, `write` (mit `expectedVersion`), `delete`, `list`, `exists`, `update` (Lesen-Ändern-Schreiben mit Wiederholung). Pfade relativ, mit `/`. |
 | `GitHubStore` | GitHub Contents API über `java.net.http`; Basis-URL austauschbar; Proxy-Systemeigenschaften des JDK werden beachtet. |
-| `FolderStore` | Dieselbe Schnittstelle auf einem lokalen Ordner (Tests, Offline-Betrieb). |
+| `FolderStore` | Dieselbe Schnittstelle auf einem Ordner (gemeinsamer Ordner, Tests). Konfliktschutz nur innerhalb eines Prozesses. |
+| `WebDavStore` | WebDAV über `java.net.http`: PROPFIND (Depth 1), GET, PUT, DELETE, MKCOL; Version = ETag, `If-Match` / `If-None-Match: *` (412 = Konflikt); Basic-Auth mit App-Passwort. |
+| `ClassArchive` | „Klasse archivieren und löschen“: Export als ZIP (Klassenliste, Abgaben, Noten), danach alle Dateien im Speicher löschen. |
 | `StoreException` / `ConflictException` | Fehler mit deutscher Meldung und `kind()` (`AUTH`, `FORBIDDEN`, `NOT_FOUND`, `RATE_LIMIT`, `OFFLINE`, `TOO_LARGE`, `CONFLICT`, `SERVER`, `OTHER`). Beide sind `IOException`. |
-| `ClassAccess` | Der **Klassencode** (`CA1-…-XXXX`): Repo, Token, Fingerprint des Lehrkraft-Schlüssels. `parse`, `encode`, `openStore`. `toString` enthält nie das Token. |
-| `TeacherSetup` | Einrichtung durch die Lehrkraft: Token/Repo prüfen, Repo anlegen, Struktur initialisieren, Schlüssel erzeugen. |
+| `ClassAccess` | Der **Klassencode**: GitHub `CA1-…-XXXX` (unverändert: Repo, Token, Fingerprint), Ordner/WebDAV `CA2-…-XXXX` (Base64 von `ordner\n<pfad>\n<fp>` bzw. `webdav\n<url>\n<user>\n<app-passwort>\n<fp>`). `kind()`, `folder(...)`, `webdav(...)`, `parse`, `encode`, `openStore`. `toString` enthält nie Token/Passwort. |
+| `TeacherSetup` | Einrichtung durch die Lehrkraft: Token/Repo prüfen, Repo anlegen, Struktur initialisieren, Schlüssel erzeugen. Für Ordner/WebDAV: `checkStore(target)`, `initialize(target, klasse, passwort)` mit `target` = `ClassAccess.folder/webdav(..., ClassAccess.NO_FINGERPRINT)`. |
 | `Accounts` | Schüler-Konten (anlegen, importieren, zurücksetzen, sperren, löschen, Zugangsblätter) und `login`. |
 | `Session` | Ergebnis des Logins: Rolle (`Role.LEHRER`/`Role.SCHUELER`), `user()`, `displayName()`, `store()`, `mustChangePassword()`, `changePassword`, `backend()`. |
 | `OnlineBackend` | `SchoolBackend` über den Speicher; zusätzlich Zuweisung, Historie, Signaturstatus, Abgabe-Warteschlange. |
@@ -51,8 +54,10 @@ das Sicherheitsmodell (ehrlich, mit Grenzen).
 
 ```
 class.json                       Klassenname, öffentliche Lehrkraft-Schlüssel, Fingerprint
-accounts/<user>.json             Konto (Salt, Hash, öffentliche Schlüssel, mit Passwort verpackter privater Schlüssel,
-                                 Treuhandkopie für die Lehrkraft, Lehrkraft-Signatur, mustChange, disabled)
+accounts/<user>.json             Konto, Format 2 (Salt, Hash, öffentliche Schlüssel, mit Passwort verpackter privater
+                                 Schlüssel, Treuhandkopie, Lehrkraft-Signatur, mustChange, disabled, Name nur verschlüsselt:
+                                 nameTeacher an die Lehrkraft, nameSelf an das Konto). Format 1 hatte displayName im
+                                 Klartext; Accounts.migrateNames() stellt nach jedem Lehrkraft-Login um.
 tasks/<id>.catask                Schülerfassung (ohne versteckte Tests), ZIP wie Packages.writeTask
 tasks/<id>.assign.json           Zuweisung {"all":true,"users":[...]}
 private/<id>.enc                 Vollständige Aufgabe, an die Lehrkraft verschlüsselt (Wiederherstellung)
@@ -77,7 +82,8 @@ feedback/<id>/<user>.enc         Rückmeldung, an den Schüler verschlüsselt, v
   nach außen ist Weitergabe des Zugangs.
 * **Vertraulichkeit** schützen Verschlüsselung und Passwörter: Abgaben kann nur die Lehrkraft lesen, Rückmeldungen nur der
   jeweilige Schüler (und die Lehrkraft), versteckte Testwerte liegen nie im Klartext im Repository (nur in `private/*.enc`).
-  Aufgaben (Schülerfassung) und Klassenliste (Benutzernamen, Anzeigenamen) sind für alle mit Klassencode lesbar.
+  Aufgaben (Schülerfassung) und die Benutzerkennungen sind für alle mit Klassencode lesbar; Anzeigenamen nur verschlüsselt.
+  Kennungen sollten Pseudonyme sein (`Accounts.suggestUser` schlägt `s01`, `s02`, … vor). Commit-Nachrichten sind neutral.
 * **Manipulation und Löschung** werden nicht verhindert, nur erkannt: GCM-Authentifizierung, Signaturen
   (Abgaben vom Schüler, Rückmeldungen und Konten von der Lehrkraft) und Git-Historie (die Lehrkraft kann Dateien aus der
   Historie wiederherstellen). Ein Mitschüler kann Abgaben löschen oder alte Versionen zurückspielen; die Historie zeigt es.

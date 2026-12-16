@@ -7,10 +7,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/** Inhalt von {@code accounts/<user>.json}. */
+/**
+ * Inhalt von {@code accounts/<user>.json}. Der Anzeigename (Klarname) steht seit Format 2 nie im Klartext in der
+ * Datei, sondern nur verschlüsselt: einmal an die Lehrkraft ({@code nameTeacher}), einmal an das Konto selbst
+ * ({@code nameSelf}). Ältere Dateien (Format 1) hatten {@code displayName} im Klartext; beim nächsten Schreiben
+ * (bzw. bei der Migration nach dem Lehrkraft-Login) wird er verschlüsselt und der Klartext entfernt.
+ */
 final class AccountFile {
     String user;
+    /** Klartext-Anzeigename nur im Speicher: neu gesetzt (wird beim Schreiben verschlüsselt) oder aus Format 1. */
     String displayName = "";
+    /** true, wenn die gelesene Datei den Namen noch im Klartext enthielt. */
+    boolean legacyName;
+    byte[] nameTeacher = new byte[0];
+    byte[] nameSelf = new byte[0];
     boolean disabled;
     boolean mustChange;
     int iterations;
@@ -45,11 +55,52 @@ final class AccountFile {
         return Crypto.utf8("ca-escrow\n" + user);
     }
 
-    byte[] toBytes() {
+    byte[] nameAad(String who) {
+        return Crypto.utf8("ca-name-" + who + "\n" + user);
+    }
+
+    /** Anzeigename für die Lehrkraft (entschlüsselt) oder leer. */
+    String nameFor(Crypto.Keys teacher) {
+        if (nameTeacher.length > 0) {
+            try {
+                return new String(Crypto.open(teacher.enc(), nameAad("teacher"), nameTeacher), StandardCharsets.UTF_8);
+            } catch (Crypto.CryptoException exception) {
+                return "";
+            }
+        }
+        return displayName;
+    }
+
+    /** Eigener Anzeigename für das Konto (entschlüsselt mit dem Kontoschlüssel) oder leer. */
+    String nameForSelf(Crypto.Keys own) {
+        if (nameSelf.length > 0) {
+            try {
+                return new String(Crypto.open(own.enc(), nameAad("self"), nameSelf), StandardCharsets.UTF_8);
+            } catch (Crypto.CryptoException exception) {
+                return "";
+            }
+        }
+        return displayName;
+    }
+
+    /**
+     * Serialisiert das Konto. Ein Klartext-Anzeigename wird dabei mit dem öffentlichen Lehrkraft-Schlüssel und dem
+     * eigenen öffentlichen Schlüssel verschlüsselt; im Ergebnis steht er nie im Klartext.
+     */
+    byte[] toBytes(byte[] teacherEncPub) {
+        if (!displayName.isEmpty()) {
+            try {
+                nameTeacher = Crypto.seal(teacherEncPub, nameAad("teacher"), Crypto.utf8(displayName));
+                nameSelf = Crypto.seal(encPub, nameAad("self"), Crypto.utf8(displayName));
+            } catch (Crypto.CryptoException exception) {
+                throw new IllegalStateException("Verschlüsselung des Namens fehlgeschlagen.");
+            }
+        }
         var map = new LinkedHashMap<String, Object>();
-        map.put("format", 1);
+        map.put("format", 2);
         map.put("user", user);
-        map.put("displayName", displayName);
+        if (nameTeacher.length > 0) map.put("nameTeacher", Crypto.b64(nameTeacher));
+        if (nameSelf.length > 0) map.put("nameSelf", Crypto.b64(nameSelf));
         map.put("disabled", disabled);
         map.put("mustChangePassword", mustChange);
         map.put("kdf", "PBKDF2-HMAC-SHA256");
@@ -78,6 +129,9 @@ final class AccountFile {
             var file = new AccountFile();
             file.user = Json.str(map, "user");
             file.displayName = Json.str(map, "displayName");
+            file.legacyName = !file.displayName.isEmpty();
+            file.nameTeacher = Crypto.unb64(Json.str(map, "nameTeacher"));
+            file.nameSelf = Crypto.unb64(Json.str(map, "nameSelf"));
             file.disabled = Json.bool(map, "disabled");
             file.mustChange = Json.bool(map, "mustChangePassword");
             file.iterations = (int) Json.num(map, "iterations", 0);
