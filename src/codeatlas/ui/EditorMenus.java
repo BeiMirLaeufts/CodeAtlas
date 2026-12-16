@@ -227,6 +227,11 @@ final class EditorMenus {
         var theme = new JCheckBoxMenuItem("Helles Design", Theme.isLight());
         theme.addActionListener(event -> setLight(theme.isSelected()));
         menu.add(theme);
+        var abitur = new JCheckBoxMenuItem("NRW-Abiturklassen bereitstellen", codeatlas.lesson.Abitur.always());
+        abitur.setToolTipText("<html>List, Queue, Stack, BinaryTree, BinarySearchTree, Graph, Vertex, Edge, "
+                + "DatabaseConnector … ohne import.<br>Aus: nur, wenn das Programm sie benutzt (automatische Erkennung).</html>");
+        abitur.addActionListener(event -> codeatlas.lesson.Abitur.setAlways(abitur.isSelected()));
+        menu.add(abitur);
         var bigger = item("Schrift größer", () -> fontDelta(1));
         bigger.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, shortcut));
         var smaller = item("Schrift kleiner", () -> fontDelta(-1));

@@ -70,6 +70,17 @@ und ein **Startpasswort**.
 
 Gib den Klassencode nicht außerhalb der Klasse weiter.
 
+## Mit den Abiturklassen programmieren
+
+Die Klassen aus dem NRW-Abitur (`List`, `Queue`, `Stack`, `BinaryTree`, `BinarySearchTree`, `ComparableContent`,
+`Graph`, `Vertex`, `Edge`, `DatabaseConnector`, `QueryResult`) kannst du einfach benutzen – ohne `import`, wie in
+der Klausur. CodeAtlas merkt, dass du sie brauchst. Beispiele findest du unter *Beispiele → NRW-Abitur*.
+
+- Bei einer `List` zeigt der Tab *Strukturen*, welches Element gerade **aktuell** ist.
+- Ein `Graph` erscheint in der Graphansicht; markierte Knoten sind farbig hervorgehoben.
+- Schreib kein `import java.util.List;`, wenn du die Abitur-`List` meinst.
+- Klappt die Erkennung nicht, schalte *Ansicht → NRW-Abiturklassen bereitstellen* ein.
+
 ## Gut zu wissen
 
 - CodeAtlas führt deinen Code wirklich aus. Lade nur Programme, denen du vertraust.

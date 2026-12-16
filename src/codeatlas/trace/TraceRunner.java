@@ -47,7 +47,7 @@ public final class TraceRunner {
             "(?m)^Picked up (?:JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS):.*(?:\\R|$)");
     // Only the lesson API itself is skipped, so a student's own package is never hidden by accident.
     private static final List<String> HIDDEN_CLASSES = List.of("java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*",
-            "codeatlas.lesson.Graph", "codeatlas.lesson.Graph$*", "codeatlas.lesson.Lesson");
+            "codeatlas.lesson.Graph", "codeatlas.lesson.Graph$*", "codeatlas.lesson.Lesson", "codeatlas.lesson.Abitur*");
 
     private volatile boolean stopped;
     private volatile Process process;
@@ -135,7 +135,7 @@ public final class TraceRunner {
                 return new Result(steps, "", "Lauf angehalten.");
             }
             message = collect(vm, compilation.entryClass(), request.files().keySet(), steps, findings, stdout,
-                    maxSteps, request.timeLimitSeconds());
+                    maxSteps, request.timeLimitSeconds(), compilation.abitur());
             if (stopped) {
                 message = "Lauf angehalten.";
             }
@@ -250,7 +250,8 @@ public final class TraceRunner {
     }
 
     private String collect(VirtualMachine vm, String entryClass, Set<String> paths, List<Step> steps,
-                           Findings findings, Output stdout, int maxSteps, int timeLimitSeconds)
+                           Findings findings, Output stdout, int maxSteps, int timeLimitSeconds,
+                           Set<String> abitur)
             throws InterruptedException, AbsentInformationException, IncompatibleThreadStateException {
         var requests = vm.eventRequestManager();
         var prepare = requests.createClassPrepareRequest();
@@ -265,6 +266,7 @@ public final class TraceRunner {
         exceptionRequest.setSuspendPolicy(EventRequest.SUSPEND_ALL);
         exceptionRequest.enable();
         var reader = new SnapshotReader();
+        reader.abitur(abitur);
         var names = new java.util.HashSet<String>();
         for (String path : paths) {
             names.add(path.substring(path.lastIndexOf('/') + 1));
@@ -314,6 +316,9 @@ public final class TraceRunner {
                         first.request().disable();
                         var step = requests.createStepRequest(first.thread(), StepRequest.STEP_LINE, StepRequest.STEP_INTO);
                         for (String pattern : HIDDEN_CLASSES) {
+                            step.addClassExclusionFilter(pattern);
+                        }
+                        for (String pattern : codeatlas.lesson.Abitur.hiddenPatterns(abitur)) {
                             step.addClassExclusionFilter(pattern);
                         }
                         step.setSuspendPolicy(EventRequest.SUSPEND_ALL);

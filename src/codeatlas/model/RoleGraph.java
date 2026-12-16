@@ -48,6 +48,10 @@ public final class RoleGraph {
     private RoleGraph() {}
 
     public static View resolve(GraphSpec test, GraphRoles roles, Step step) {
+        if (!roles.derivesStructure() && step != null) {
+            View abitur = abiturGraph(step);
+            if (abitur != null) return abitur;
+        }
         var notes = new ArrayList<String>();
         List<String> nodes;
         List<GraphSpec.Edge> edges;
@@ -155,6 +159,82 @@ public final class RoleGraph {
         boolean weighted = edges.stream().anyMatch(edge -> edge.weight() != 1);
         return new View(List.copyOf(nodes), List.copyOf(edges), directed, weighted, derived, visited, frontier,
                 current, currentEdge, values, marked, notes);
+    }
+
+    private static final Pattern ABITUR_EDGE = Pattern.compile("^(.+)–(.+) \\((-?[0-9.Ee+-]+)\\)( ✓)?$");
+    private static final String MARK = " ✓";
+
+    /**
+     * Ein Objekt der NRW-Abiturklasse Graph (Felder vertices und edges vom Typ List) wird automatisch gezeichnet:
+     * markierte Knoten erscheinen als besucht, markierte Kanten hervorgehoben, Gewichte an den Kanten.
+     */
+    static View abiturGraph(Step step) {
+        Trace.HeapObject graph = null;
+        for (Trace.HeapObject object : step.heap()) {
+            if (object.type().equals("Graph") && ref(object, "vertices") != 0 && ref(object, "edges") != 0) {
+                graph = object;
+                break;
+            }
+        }
+        if (graph == null) return null;
+        var nodes = new ArrayList<String>();
+        var visited = new LinkedHashSet<String>();
+        for (String text : abiturItems(step, ref(graph, "vertices"))) {
+            boolean marked = text.endsWith(MARK);
+            String id = marked ? text.substring(0, text.length() - MARK.length()) : text;
+            addNode(nodes, id);
+            if (marked) visited.add(id);
+        }
+        var edges = new ArrayList<GraphSpec.Edge>();
+        var marked = new LinkedHashSet<String>();
+        for (String text : abiturItems(step, ref(graph, "edges"))) {
+            var match = ABITUR_EDGE.matcher(text);
+            if (!match.matches()) continue;
+            String from = match.group(1);
+            String to = match.group(2);
+            int weight;
+            try {
+                weight = (int) Math.round(Double.parseDouble(match.group(3)));
+            } catch (NumberFormatException e) {
+                weight = 1;
+            }
+            addNode(nodes, from);
+            addNode(nodes, to);
+            edges.add(edgeOf(from, to, weight));
+            if (match.group(4) != null) {
+                marked.add(from + ":" + to);
+                marked.add(to + ":" + from);
+            }
+        }
+        var notes = new ArrayList<String>();
+        notes.add("NRW-Abiturklasse Graph: markierte Knoten und Kanten sind hervorgehoben.");
+        boolean weighted = edges.stream().anyMatch(edge -> edge.weight() != 1);
+        return new View(List.copyOf(nodes), List.copyOf(edges), false, weighted, true, visited, List.of(),
+                null, null, Map.of(), marked, notes);
+    }
+
+    private static long ref(Trace.HeapObject object, String field) {
+        for (Trace.Field candidate : object.fields()) {
+            if (candidate.name().equals(field)) return candidate.ref();
+        }
+        return 0;
+    }
+
+    /** Inhalte einer Abitur-List aus dem Heap (List → first → ListNode.content/next). */
+    private static List<String> abiturItems(Step step, long listId) {
+        var items = new ArrayList<String>();
+        Trace.HeapObject list = step.object(listId);
+        long node = list == null ? 0 : ref(list, "first");
+        var seen = new java.util.HashSet<Long>();
+        while (node != 0 && seen.add(node) && items.size() < MAX_NODES * 4) {
+            Trace.HeapObject entry = step.object(node);
+            if (entry == null) break;
+            for (Trace.Field field : entry.fields()) {
+                if (field.name().equals("content") && !field.value().equals("null")) items.add(field.value());
+            }
+            node = ref(entry, "next");
+        }
+        return items;
     }
 
     private static final Pattern REFERENCE_LABEL = Pattern.compile("^(?:[\\w.$]+\\s)?#(\\d+)$");

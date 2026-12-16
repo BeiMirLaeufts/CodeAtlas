@@ -149,6 +149,9 @@ final class StructuresPane extends JPanel {
         return card(new Variable(variable.name(), variable.type(), Kind.TEXT, variable.value(), chars));
     }
 
+    /** So markiert die Schrittaufzeichnung das aktuelle Element einer Abitur-List. */
+    static final String CURRENT_MARK = "▸ ";
+
     private JPanel card(Variable variable) {
         var card = Theme.card();
         card.setBackground(Theme.SURFACE);
@@ -189,7 +192,14 @@ final class StructuresPane extends JPanel {
                     default -> " ";
                 };
                 boolean highlight = i == 0 && (hint.startsWith("Vorne") || hint.equals("Oben") || hint.startsWith("Kleinstes"));
-                cells.add(tile(values.get(i), hint, highlight));
+                String value = values.get(i);
+                if (value.startsWith(CURRENT_MARK)) {
+                    // Aktuelles Element einer NRW-Abitur-List.
+                    value = value.substring(CURRENT_MARK.length());
+                    hint = hint.isBlank() ? "aktuell" : hint + " · aktuell";
+                    highlight = true;
+                }
+                cells.add(tile(value, hint, highlight));
             }
             var scroll = Theme.scroll(cells);
             scroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);

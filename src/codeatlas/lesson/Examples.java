@@ -724,6 +724,185 @@ public enum Examples {
                     System.out.println(zaehler + " " + p + " " + text + " " + warten.peek());
                 }
             }
+            """),
+    ABI_LIST("Abitur: List durchlaufen und einfügen", """
+            // NRW-Abiturklasse List: CodeAtlas ergänzt sie automatisch (ohne import, wie in der Klausur).
+            public class Main {
+                public static void main(String[] args) {
+                    List<String> namen = new List<>();
+                    namen.append("Ada");
+                    namen.append("Grace");
+                    namen.append("Linus");
+
+                    // Vor "Grace" einfügen: erst das aktuelle Element setzen.
+                    namen.toFirst();
+                    namen.next();
+                    namen.insert("Alan");
+
+                    // Durchlaufen mit toFirst / hasAccess / next.
+                    namen.toFirst();
+                    while (namen.hasAccess()) {
+                        System.out.println(namen.getContent());
+                        namen.next();
+                    }
+
+                    // Das letzte Element entfernen: danach gibt es kein aktuelles Element mehr.
+                    namen.toLast();
+                    namen.remove();
+                    System.out.println("Zugriff nach remove am Ende: " + namen.hasAccess());
+                }
+            }
+            """),
+    ABI_STACK("Abitur: Stack – Klammerprüfung", """
+            // NRW-Abiturklasse Stack: push, pop, top, isEmpty.
+            public class Main {
+                public static void main(String[] args) {
+                    System.out.println(pruefe("(a[b]{c})"));
+                    System.out.println(pruefe("(a[b)]"));
+                }
+
+                static boolean pruefe(String text) {
+                    Stack<Character> stapel = new Stack<>();
+                    for (char zeichen : text.toCharArray()) {
+                        if (zeichen == '(' || zeichen == '[' || zeichen == '{') {
+                            stapel.push(zeichen);
+                        } else if (zeichen == ')' || zeichen == ']' || zeichen == '}') {
+                            if (stapel.isEmpty() || !passt(stapel.top(), zeichen)) {
+                                return false;
+                            }
+                            stapel.pop();
+                        }
+                    }
+                    return stapel.isEmpty();
+                }
+
+                static boolean passt(char auf, char zu) {
+                    return auf == '(' && zu == ')' || auf == '[' && zu == ']' || auf == '{' && zu == '}';
+                }
+            }
+            """),
+    ABI_QUEUE("Abitur: Queue – Warteschlange", """
+            // NRW-Abiturklasse Queue: enqueue, dequeue, front, isEmpty.
+            public class Main {
+                public static void main(String[] args) {
+                    Queue<String> kasse = new Queue<>();
+                    kasse.enqueue("Mia");
+                    kasse.enqueue("Tom");
+                    kasse.enqueue("Ela");
+                    while (!kasse.isEmpty()) {
+                        String kunde = kasse.front();
+                        kasse.dequeue();
+                        System.out.println("Bedient: " + kunde);
+                    }
+                }
+            }
+            """),
+    ABI_BST("Abitur: BinarySearchTree mit ComparableContent", """
+            // NRW-Abiturklassen BinarySearchTree und ComparableContent.
+            public class Main {
+                public static void main(String[] args) {
+                    BinarySearchTree<Zahl> baum = new BinarySearchTree<>();
+                    for (int wert : new int[] {50, 30, 70, 20, 40, 60, 80}) {
+                        baum.insert(new Zahl(wert));
+                    }
+                    Zahl gefunden = baum.search(new Zahl(60));
+                    System.out.println("60 gefunden: " + (gefunden != null));
+                    System.out.println("55 gefunden: " + (baum.search(new Zahl(55)) != null));
+                    System.out.print("Inorder:");
+                    inorder(baum);
+                    System.out.println();
+                }
+
+                static void inorder(BinarySearchTree<Zahl> baum) {
+                    if (baum.isEmpty()) {
+                        return;
+                    }
+                    inorder(baum.getLeftTree());
+                    System.out.print(" " + baum.getContent().wert);
+                    inorder(baum.getRightTree());
+                }
+            }
+
+            class Zahl implements ComparableContent<Zahl> {
+                final int wert;
+
+                Zahl(int wert) {
+                    this.wert = wert;
+                }
+
+                public boolean isGreater(Zahl other) {
+                    return wert > other.wert;
+                }
+
+                public boolean isEqual(Zahl other) {
+                    return wert == other.wert;
+                }
+
+                public boolean isLess(Zahl other) {
+                    return wert < other.wert;
+                }
+            }
+            """),
+    ABI_GRAPH("Abitur: Graph – Tiefensuche mit Markierungen", """
+            // NRW-Abiturklassen Graph, Vertex, Edge: Die Graphansicht zeigt markierte Knoten als besucht.
+            public class Main {
+                public static void main(String[] args) {
+                    Graph graph = new Graph();
+                    for (String id : new String[] {"A", "B", "C", "D", "E"}) {
+                        graph.addVertex(new Vertex(id));
+                    }
+                    verbinde(graph, "A", "B", 4);
+                    verbinde(graph, "A", "C", 2);
+                    verbinde(graph, "B", "D", 5);
+                    verbinde(graph, "C", "D", 8);
+                    verbinde(graph, "D", "E", 3);
+
+                    graph.setAllVertexMarks(false);
+                    tiefensuche(graph, graph.getVertex("A"));
+                    System.out.println("Alle besucht: " + graph.allVerticesMarked());
+                }
+
+                static void verbinde(Graph graph, String a, String b, double gewicht) {
+                    graph.addEdge(new Edge(graph.getVertex(a), graph.getVertex(b), gewicht));
+                }
+
+                static void tiefensuche(Graph graph, Vertex knoten) {
+                    knoten.setMark(true);
+                    System.out.println("Besuche " + knoten.getID());
+                    List<Vertex> nachbarn = graph.getNeighbours(knoten);
+                    nachbarn.toFirst();
+                    while (nachbarn.hasAccess()) {
+                        Vertex nachbar = nachbarn.getContent();
+                        if (!nachbar.isMarked()) {
+                            graph.getEdge(knoten, nachbar).setMark(true);
+                            tiefensuche(graph, nachbar);
+                        }
+                        nachbarn.next();
+                    }
+                }
+            }
+            """),
+    ABI_DB("Abitur: DatabaseConnector – Abfrage", """
+            // NRW-Abiturklassen DatabaseConnector und QueryResult. In CodeAtlas läuft die Abfrage gegen die
+            // eingebaute Beispieldatenbank "schule"; IP, Port, Benutzer und Passwort werden ignoriert.
+            public class Main {
+                public static void main(String[] args) {
+                    DatabaseConnector connector = new DatabaseConnector("localhost", 3306, "schule", "user", "geheim");
+                    connector.executeStatement("SELECT name, klasse FROM schueler WHERE klasse = '10a' ORDER BY name");
+                    QueryResult ergebnis = connector.getCurrentQueryResult();
+                    if (ergebnis == null) {
+                        System.out.println("Fehler: " + connector.getErrorMessage());
+                        return;
+                    }
+                    String[][] daten = ergebnis.getData();
+                    System.out.println(String.join(" | ", ergebnis.getColumnNames()));
+                    for (int zeile = 0; zeile < ergebnis.getRowCount(); zeile++) {
+                        System.out.println(daten[zeile][0] + " | " + daten[zeile][1]);
+                    }
+                    connector.executeStatement("SELECT * FROM gibtsnicht");
+                    System.out.println("Fehlermeldung: " + connector.getErrorMessage());
+                }
+            }
             """);
 
     private final String title;
@@ -749,7 +928,7 @@ public enum Examples {
 
     /** Themen für das gegliederte Beispielmenü, in Menüreihenfolge. */
     public static final java.util.List<String> GROUPS =
-            java.util.List.of("Grundlagen", "Sortieren und Suchen", "Rekursion", "Graphen", "Bäume", "Datenstrukturen");
+            java.util.List.of("Grundlagen", "Sortieren und Suchen", "Rekursion", "Graphen", "Bäume", "Datenstrukturen", "NRW-Abitur");
 
     /** Thema dieses Beispiels (einer der Einträge aus {@link #GROUPS}). */
     public String group() {
@@ -759,6 +938,7 @@ public enum Examples {
             case FIBONACCI, HANOI, MERGESORT -> "Rekursion";
             case BFS, DFS, DIJKSTRA, TOPOLOGISCH, KOMPONENTEN, KRUSKAL, PRIM -> "Graphen";
             case PREORDER, INORDER, POSTORDER, LEVELORDER, HOEHE, TREE -> "Bäume";
+            case ABI_LIST, ABI_STACK, ABI_QUEUE, ABI_BST, ABI_GRAPH, ABI_DB -> "NRW-Abitur";
             default -> "Datenstrukturen";
         };
     }

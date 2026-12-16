@@ -10,6 +10,7 @@ import codeatlas.model.Trace.Variable;
 import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.ArrayReference;
 import com.sun.jdi.ArrayType;
+import com.sun.jdi.BooleanValue;
 import com.sun.jdi.ByteValue;
 import com.sun.jdi.ClassType;
 import com.sun.jdi.LocalVariable;
@@ -29,6 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 final class SnapshotReader {
     private static final int MAX_ITEMS = 30;
@@ -37,6 +39,13 @@ final class SnapshotReader {
     private static final int MAX_INLINE_DEPTH = 2;
     private int inlineDepth;
     private ReferenceType lessonType;
+
+    /** Die zum Lauf dazukompilierten NRW-Abiturklassen (Standardpaket), z. B. "List", "Graph". */
+    private Set<String> abitur = Set.of();
+
+    void abitur(Set<String> provided) {
+        abitur = Set.copyOf(provided);
+    }
 
     /** Wird gesetzt, sobald die Lehr-API in der Ziel-JVM geladen ist; vorher gibt es keinen Graphzustand. */
     void lessonLoaded(ReferenceType type) {
@@ -211,6 +220,10 @@ final class SnapshotReader {
         }
         if (value instanceof ObjectReference object) {
             String type = value.type().name();
+            if (abitur.contains(type)) {
+                Variable special = abiturVariable(name, declaredType, object, type);
+                if (special != null) return special;
+            }
             return switch (type) {
                 case "java.util.ArrayDeque" -> collection(name, declaredType,
                         declaredType.equals("java.util.Queue") ? Kind.QUEUE : Kind.LIST, deque(object));
@@ -505,6 +518,97 @@ final class SnapshotReader {
         return items;
     }
 
+    /**
+     * Abitur-List/Queue/Stack als Sequenzkarte (bei List mit markiertem aktuellen Element: "▸ "),
+     * QueryResult als Tabelle (erste Zeile: Spaltennamen). null, wenn das Objekt anders dargestellt wird.
+     */
+    private Variable abiturVariable(String name, String declaredType, ObjectReference object, String type) {
+        switch (type) {
+            case "List" -> {
+                Value current = field(object, "current");
+                var items = new ArrayList<String>();
+                Value node = field(object, "first");
+                while (node instanceof ObjectReference reference && items.size() < MAX_ITEMS) {
+                    String text = contentText(field(reference, "content"));
+                    items.add(reference.equals(current) ? CURRENT_MARK + text : text);
+                    node = field(reference, "next");
+                }
+                if (node != null) items.add("…");
+                return collection(name, declaredType, Kind.LIST, items);
+            }
+            case "Queue" -> {
+                return collection(name, declaredType, Kind.QUEUE, abiturChain(field(object, "head")));
+            }
+            case "Stack" -> {
+                var items = new ArrayList<>(abiturChain(field(object, "head")));
+                java.util.Collections.reverse(items);
+                return collection(name, declaredType, Kind.STACK, items);
+            }
+            case "QueryResult" -> {
+                var rows = new ArrayList<List<String>>();
+                rows.add(strings(field(object, "columnNames")));
+                if (field(object, "data") instanceof ArrayReference data) {
+                    for (Value row : data.getValues(0, Math.min(data.length(), MAX_GRID))) {
+                        rows.add(strings(row));
+                    }
+                }
+                var lines = rows.stream().map(row -> "[" + String.join(", ", row) + "]").toList();
+                return new Variable(name, declaredType, Kind.GRID, "QueryResult " + lines, lines, 0L, rows);
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    /** Markierung des aktuellen Elements einer Abitur-List in den Einträgen einer Sequenzkarte. */
+    static final String CURRENT_MARK = "▸ ";
+
+    private List<String> abiturChain(Value first) {
+        var items = new ArrayList<String>();
+        Value node = first;
+        while (node instanceof ObjectReference reference && items.size() < MAX_ITEMS) {
+            items.add(contentText(field(reference, "content")));
+            node = field(reference, "next");
+        }
+        if (node != null) items.add("…");
+        return items;
+    }
+
+    private List<String> strings(Value array) {
+        var result = new ArrayList<String>();
+        if (array instanceof ArrayReference reference) {
+            for (Value cell : reference.getValues(0, Math.min(reference.length(), MAX_GRID))) {
+                result.add(cell instanceof StringReference text ? text.value() : "NULL");
+            }
+        }
+        return result;
+    }
+
+    /** Kurzer Text für den Inhalt einer Abitur-Struktur: Vertex als Bezeichner, eigene Objekte über ihre Werte. */
+    private String contentText(Value value) {
+        if (value instanceof ObjectReference object && !(object instanceof StringReference)
+                && !(object instanceof ArrayReference) && userObject(object)) {
+            String type = object.referenceType().name();
+            if (abitur.contains("Vertex") && type.equals("Vertex")) {
+                return string(field(object, "id")) + (field(object, "marked") instanceof BooleanValue mark
+                        && mark.value() ? " ✓" : "");
+            }
+            if (abitur.contains("Edge") && type.equals("Edge")) {
+                return string(field(field(object, "from"), "id")) + "–" + string(field(field(object, "to"), "id"))
+                        + " (" + describe(field(object, "weight")) + ")"
+                        + (field(object, "marked") instanceof BooleanValue mark && mark.value() ? " ✓" : "");
+            }
+            HeapObject entry = register(object);
+            if (entry != null) {
+                var values = entry.fields().stream().filter(field -> field.ref() == 0).map(Field::value).toList();
+                if (values.size() == 1) return values.getFirst();
+                if (!values.isEmpty()) return entry.simpleType() + "(" + String.join(", ", values) + ")";
+            }
+        }
+        return describe(value);
+    }
+
     private List<String> chain(Value first, String itemField, String nextField) {
         var items = new ArrayList<String>();
         Value next = first;
@@ -609,7 +713,7 @@ final class SnapshotReader {
         return !(name.startsWith("java.") || name.startsWith("javax.") || name.startsWith("jdk.")
                 || name.startsWith("sun.") || name.startsWith("com.sun.") || name.contains("$$Lambda")
                 || name.equals("codeatlas.lesson.Graph") || name.equals("codeatlas.lesson.Lesson")
-                || name.startsWith("codeatlas.lesson.Graph$"));
+                || name.startsWith("codeatlas.lesson.Graph$") || name.startsWith("codeatlas.lesson.Abitur"));
     }
 
     /** Remembers the object and its fields; the fields' own targets are registered recursively. */
@@ -650,6 +754,19 @@ final class SnapshotReader {
     }
 
     private Field fieldOf(String name, String type, Value value) {
+        if (value instanceof ObjectReference target && abitur.contains(target.referenceType().name())) {
+            String abiturType = target.referenceType().name();
+            // Leere Teilbäume der Abitur-Bäume erscheinen wie null, damit der Baum ohne Platzhalterknoten gezeichnet wird.
+            if ((abiturType.equals("BinaryTree") || abiturType.equals("BinarySearchTree"))
+                    && field(target, "content") == null) {
+                return new Field(name, type, "null", 0L);
+            }
+        }
+        if (!abitur.isEmpty() && name.equals("content") && value instanceof ObjectReference target && userObject(target)
+                && (type.equals("java.lang.Object") || type.equals("ComparableContent"))) {
+            // Inhalt eines Abitur-Baums oder -Listenknotens: als Text im Knoten statt als eigene Karte.
+            return new Field(name, type, contentText(target), 0L);
+        }
         if (value instanceof ObjectReference target && userObject(target)) {
             register(target);
             return new Field(name, type, describe(target), target.uniqueID());
