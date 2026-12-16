@@ -130,3 +130,7 @@ Das funktioniert ohne Bildschirm (auch in CI oder per SSH).
 ## Lizenz
 
 Noch nicht festgelegt.
+
+## Lizenz
+
+CodeAtlas steht unter der [MIT-Lizenz](LICENSE): Nutzen, Weitergeben und Verändern ist erlaubt, solange der Lizenzhinweis erhalten bleibt. Die mitgelieferte Java-Laufzeit (Eclipse Temurin) steht unter eigener Lizenz (GPLv2 mit Classpath-Ausnahme), ihre Lizenztexte liegen im Ordner `runtime/legal`.
