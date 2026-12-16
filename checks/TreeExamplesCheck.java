@@ -26,9 +26,21 @@ public class TreeExamplesCheck {
         format();
         apiProgram();
         examples();
+        groups();
         System.out.println("OK — Baum-Textformat (modus, Platzhalter, Rückwärtskompatibilität), Graph.root/children/"
                 + "left/right/isTree, Preorder, Inorder, Postorder, Ebenen-Breitensuche, Höhe für zwei Bäume "
                 + "und umgeordnete Kinder.");
+    }
+
+    /** Jedes Beispiel gehört zu einem Thema des Beispielmenüs, kein Thema bleibt leer. */
+    private static void groups() {
+        for (Examples example : Examples.values()) {
+            check(Examples.GROUPS.contains(example.group()), "Unbekanntes Thema: " + example.group());
+        }
+        for (String group : Examples.GROUPS) {
+            check(java.util.Arrays.stream(Examples.values()).anyMatch(e -> e.group().equals(group)), "Leeres Thema " + group);
+        }
+        check(Examples.TREE.group().equals("Bäume") && Examples.INORDER.group().equals("Bäume"), "Baum-Beispiele gruppiert");
     }
 
     private static void format() {

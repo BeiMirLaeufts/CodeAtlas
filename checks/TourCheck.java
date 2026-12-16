@@ -245,6 +245,9 @@ public class TourCheck {
             find |= row[0].contains("+F");
         }
         check(f5 && f10 && f11 && find, "Tastenkürzel F5/F10/F11/Suche");
+        boolean tree = false;
+        for (String[] row : HelpMenu.shortcutRows()) tree |= row[0].contains("Einfg") && row[1].contains("Baum");
+        check(tree, "Tastenkürzel des Baum-Editors fehlen");
     }
 
     // ----- Hilfsmittel -----
