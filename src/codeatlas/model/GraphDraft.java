@@ -14,15 +14,19 @@ public final class GraphDraft {
     private final List<GraphSpec.Edge> edges = new ArrayList<>();
     private String start = "";
     private boolean directed;
+    private GraphSpec.Mode mode = GraphSpec.Mode.GRAPH;
 
     public static GraphDraft of(GraphSpec spec) {
         var draft = new GraphDraft();
         draft.directed = spec.directed();
-        var fallback = spec.positions().size() == spec.nodes().size() ? null : circle(spec.nodes());
+        draft.mode = spec.mode();
+        var fallback = spec.positions().size() == spec.nodes().size() ? null
+                : spec.mode() == GraphSpec.Mode.BST ? Trees.Bst.of(spec).layout()
+                : spec.mode() == GraphSpec.Mode.TREE ? Trees.Tree.of(spec).layout() : circle(spec.nodes());
         for (String node : spec.nodes()) {
             draft.nodes.put(node, fallback == null ? spec.positions().get(node) : fallback.get(node));
         }
-        draft.edges.addAll(spec.edges());
+        draft.edges.addAll(spec.treeEdges());
         draft.start = spec.start();
         return draft;
     }
@@ -55,6 +59,16 @@ public final class GraphDraft {
 
     public boolean directed() {
         return directed;
+    }
+
+    public GraphSpec.Mode mode() {
+        return mode;
+    }
+
+    /** Wechselt nur die Kennzeichnung; Baum-Modi setzen gerichtete Kanten voraus. */
+    public void setMode(GraphSpec.Mode mode) {
+        this.mode = mode;
+        if (mode != GraphSpec.Mode.GRAPH) directed = true;
     }
 
     /** Freier Name: A, B, … Z, danach K27, K28 … */
@@ -183,7 +197,7 @@ public final class GraphDraft {
     public GraphSpec toSpec() {
         if (nodes.isEmpty()) throw new IllegalArgumentException("Der Graph braucht mindestens einen Knoten.");
         return new GraphSpec(new ArrayList<>(nodes.keySet()), edges, start.isEmpty() ? nodes.keySet().iterator().next() : start,
-                directed, nodes);
+                directed, nodes, mode);
     }
 
     private static double clamp(double value) {
