@@ -230,7 +230,7 @@ final class Tour {
                 "Java", tour -> tour.bounds(tour.button("Code ausführen", "Anhalten"))));
         steps.add(new Step("Zeitleiste: vor und zurück",
                 "Mit „Weiter“ und „Zurück“ gehst du durch die Aufzeichnung, auch rückwärts. Der Regler springt "
-                        + "direkt zu einem Schritt. Mit F11 geht es weiter, mit F10 über Methodenaufrufe hinweg.",
+                        + "direkt zu einem Schritt. Mit F11 geht es weiter, mit F10 über Methodenaufrufe hinweg. „Vorhersagen ▸“ lässt dich vorher raten, „Exportieren ▾“ speichert Bilder und PDFs.",
                 "Java", tour -> tour.bounds(tour.timelineCard())));
         steps.add(new Step("Der Zustand",
                 "Hier siehst du, was im Speicher passiert: Variablen mit ihren Werten, Strukturen wie Listen "
@@ -243,7 +243,7 @@ final class Tour {
                 "Java", tour -> tour.bounds(tour.inspectorTabs())));
         steps.add(new Step("Projekt und Ansicht",
                 "Unter „Projekt ▾“ arbeitest du mit mehreren Dateien. „Ansicht ▾“ schaltet zwischen Hell und "
-                        + "Dunkel um und macht alles größer, damit es auch am Beamer gut lesbar ist.",
+                        + "Dunkel um und macht alles größer, damit es auch am Beamer gut lesbar ist; F12 startet den Präsentationsmodus.",
                 "Java", tour -> tour.union(tour.bounds(tour.button("Projekt ▾")), tour.bounds(tour.button("Ansicht ▾")))));
         steps.add(new Step("Tab „SQL“",
                 "Hier übst du Datenbankabfragen Stufe für Stufe, mit Beispieldatenbanken und sofort sichtbarem "

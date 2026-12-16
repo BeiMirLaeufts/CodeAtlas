@@ -44,6 +44,7 @@ public class Build {
                 test(classpath, "codeatlas.ui.UiFixCheck");
                 test(classpath, "codeatlas.ui.PerfCheck");
                 test(classpath, "codeatlas.ui.TourCheck");
+                test(classpath, "codeatlas.ui.ExportPresentCheck");
             }
             Files.move(archive, build.resolve("CodeAtlas.jar"), StandardCopyOption.REPLACE_EXISTING);
             System.out.println("Erstellt: build/CodeAtlas.jar");

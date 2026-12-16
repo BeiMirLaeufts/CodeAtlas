@@ -47,6 +47,7 @@ final class SqlPanel extends JPanel {
     private final JTree tree = new JTree(treeModel);
     private final StageModel model = new StageModel();
     private final JTable table = new JTable(model);
+    private JPanel stageCard;
 
     private Database database = new Database();
     private Samples sample = Samples.SCHULE;
@@ -160,6 +161,7 @@ final class SqlPanel extends JPanel {
         query.add(editorBox);
 
         JPanel visual = Theme.card();
+        stageCard = visual;
         visual.add(heading("Abarbeitung", stageInfo), BorderLayout.NORTH);
         var body = new JPanel(new BorderLayout());
         body.setBackground(Theme.PANEL);
@@ -333,6 +335,7 @@ final class SqlPanel extends JPanel {
         controls.setOpaque(false);
         controls.add(back);
         controls.add(next);
+        controls.add(ExportImages.saveButton(() -> stageCard, "sql-stufe"));
         actions.add(controls, BorderLayout.WEST);
         actions.add(Theme.label("Mit Weiter und Zurück (oder den Stufen oben) siehst du, wie die Datenbank die Abfrage Schritt für Schritt abarbeitet. "
                 + "Durchgestrichene rote Zeilen fallen in dieser Stufe heraus.", 12, false, Theme.MUTED), BorderLayout.CENTER);

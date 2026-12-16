@@ -107,6 +107,7 @@ final class AutomatonPanel extends JPanel {
         files.add(Theme.label("Beispiel:", 12, false, Theme.MUTED));
         files.add(examples);
         files.add(fresh);
+        files.add(ExportImages.saveButton(() -> canvas, "automat"));
         files.add(open);
         files.add(save);
         box.add(files);

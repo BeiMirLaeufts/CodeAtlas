@@ -246,12 +246,20 @@ final class EditorMenus {
             scale.add(entry);
         }
         menu.add(scale);
+        if (present != null) {
+            var beamer = item("Präsentationsmodus (Beamer)", present);
+            beamer.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F12, 0));
+            menu.add(beamer);
+        }
         menu.show(invoker, 0, invoker.getHeight());
     }
 
     void fontDelta(int delta) {
         project.fontSize(project.fontSize() + delta);
     }
+
+    /** Präsentationsmodus umschalten (vom Java-Tab gesetzt), sonst null. */
+    Runnable present;
 
     void setLight(boolean light) {
         Container root = themeRoot.get();

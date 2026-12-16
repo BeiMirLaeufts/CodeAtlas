@@ -41,6 +41,7 @@ final class HelpMenu {
                 {"Alt+Pos1  /  Alt+Ende", "Zum ersten / letzten Schritt"},
                 {"F9", "Haltepunkt in der aktuellen Zeile setzen oder entfernen"},
                 {"F8  /  Umschalt+F8", "Zum nächsten / vorherigen Haltepunkt"},
+                {"F12  oder  " + mod + "+Umschalt+P", "Präsentationsmodus (Beamer): Bild↑/↓, Pfeile, Leertaste; Esc beendet"},
                 {mod + "+F", "Im Code suchen"},
                 {mod + "+S", "Speichern"},
                 {mod + "+Plus / Minus / 0", "Schrift größer / kleiner / normal"},

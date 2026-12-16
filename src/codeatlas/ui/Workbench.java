@@ -50,6 +50,27 @@ final class Workbench extends JPanel {
     private final JButton play = Theme.button("Abspielen", false);
     private final JButton next = Theme.button("Weiter", true);
     private final JButton breakpoint = Theme.button("Haltepunkt ▸", false);
+    private final JButton exportButton = Theme.button("Exportieren ▾", false);
+    private final JButton predictButton = Theme.button("Vorhersagen ▸", false);
+    private final Predictor predictor = new Predictor();
+    private JPanel toolbarBand;
+    private JPanel codePane;
+    private JPanel visualPane;
+    private JPanel statePane;
+    private final Presentation presentation = new Presentation(new Presentation.Host() {
+        @Override public Container root() { return themeRoot(); }
+        @Override public List<JComponent> hidden() { return List.of(toolbarBand, statePane); }
+        @Override public void step(int delta) {
+            if (delta > 0) advance(); else goTo(index + delta);
+        }
+        @Override public void first() { goTo(0); }
+        @Override public void last() { goTo(result.steps().size() - 1); }
+        @Override public ProjectPane project() { return project; }
+        @Override public void changed() {
+            revalidate();
+            repaint();
+        }
+    });
     private final JSlider slider = new JSlider(0, 0, 0);
     private final GraphCanvas graphCanvas = new GraphCanvas();
     private final StructuresPane structures = new StructuresPane();
@@ -89,6 +110,7 @@ final class Workbench extends JPanel {
         add(timeline(), BorderLayout.SOUTH);
         wireActions();
         menus.restyled = this::restyle;
+        menus.present = presentation::toggle;
         loadExample(Examples.BFS);
         warmed = true;
         invalidateRun("Bereit zum Ausführen");
@@ -115,6 +137,7 @@ final class Workbench extends JPanel {
             }
         };
         band.setOpaque(false);
+        toolbarBand = band;
         Theme.relayoutOnWidth(band);
         band.add(name);
         for (JButton button : List.of(examples, open, save, projectMenu, viewMenu, editGraph, school, help, run)) band.add(button);
@@ -223,10 +246,12 @@ final class Workbench extends JPanel {
 
     private JPanel panes() {
         JPanel code = Theme.card();
+        codePane = code;
         code.add(heading("Quellcode", file), BorderLayout.NORTH);
         code.add(project.component());
 
         JPanel visual = Theme.card();
+        visualPane = visual;
         visual.add(heading("Visualisierung", graphInfo), BorderLayout.NORTH);
         var graphView = new JPanel(new BorderLayout());
         graphView.setBackground(Theme.PANEL);
@@ -275,6 +300,7 @@ final class Workbench extends JPanel {
         visual.add(views);
 
         JPanel state = Theme.card();
+        statePane = state;
         state.add(heading("Zustand", variableInfo), BorderLayout.NORTH);
         inspector.addTab("Variablen", Theme.scroll(table));
         var outputView = new JPanel(new BorderLayout());
@@ -336,7 +362,7 @@ final class Workbench extends JPanel {
         actions.setBorder(Theme.padding(7, 12, 9));
         var controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         controls.setOpaque(false);
-        for (JButton button : List.of(back, play, next, breakpoint)) controls.add(button);
+        for (JButton button : List.of(back, play, next, breakpoint, predictButton, exportButton)) controls.add(button);
         actions.add(controls, BorderLayout.WEST);
         slider.setOpaque(false);
         slider.setFocusable(true);
@@ -399,10 +425,9 @@ final class Workbench extends JPanel {
             pause();
             showStep(index - 1);
         });
-        next.addActionListener(event -> {
-            pause();
-            showStep(index + 1);
-        });
+        next.addActionListener(event -> advance());
+        exportButton.addActionListener(event -> ExportMenu.show(this, exportButton));
+        predictButton.addActionListener(event -> showPredictMenu());
         play.addActionListener(event -> {
             if (player.isRunning()) {
                 pause();
@@ -421,6 +446,11 @@ final class Workbench extends JPanel {
         int shortcut = EditorMenus.shortcut();
         EditorMenus.put(this, "run", KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, shortcut), run::doClick);
         EditorMenus.put(this, "run5", KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0), run::doClick);
+        EditorMenus.put(this, "present", KeyStroke.getKeyStroke(KeyEvent.VK_F12, 0), presentation::toggle);
+        EditorMenus.put(this, "present2", KeyStroke.getKeyStroke(KeyEvent.VK_P, shortcut | InputEvent.SHIFT_DOWN_MASK),
+                presentation::toggle);
+        exportButton.setToolTipText("Ansicht oder Ablauf als PNG/PDF speichern – immer im hellen Design");
+        predictButton.setToolTipText("Vor ausgewählten Schritten raten, was als Nächstes passiert");
         menus.install(this);
         installPlaybackKeys();
         back.setToolTipText("Ein Schritt zurück (Alt+←, Umschalt+F11)");
@@ -456,9 +486,78 @@ final class Workbench extends JPanel {
 
     private void goTo(int target) {
         if (result.steps().isEmpty()) return;
+        if (target == index + 1) {
+            advance();
+            return;
+        }
         pause();
         showStep(target);
     }
+
+    /** Ein Schritt weiter; im Vorhersage-Modus vorher eventuell eine Frage. */
+    private void advance() {
+        pause();
+        if (result.steps().isEmpty()) return;
+        var question = predictor.next(result.steps(), index);
+        if (question != null && !java.awt.GraphicsEnvironment.isHeadless()) {
+            Object given = JOptionPane.showInputDialog(this, question.prompt(), "Vorhersage",
+                    JOptionPane.QUESTION_MESSAGE, null, null, "");
+            showStep(index + 1);
+            if (given != null) {
+                String feedback = answerPrediction(question, given.toString());
+                JOptionPane.showMessageDialog(this, feedback, "Vorhersage", JOptionPane.INFORMATION_MESSAGE);
+            }
+            return;
+        }
+        showStep(index + 1);
+    }
+
+    /** Bewertet eine Vorhersage und liefert die Rückmeldung samt Trefferquote. */
+    String answerPrediction(Predictor.Question question, String given) {
+        boolean right = predictor.grade(question, given);
+        String feedback = (right ? "Richtig! " : "Nicht ganz. ")
+                + (question.kind() == Predictor.Kind.NODE ? "Als Nächstes: " + question.answer()
+                : question.subject() + " ist jetzt " + question.answer()) + "  ·  " + predictor.score();
+        playbackInfo.setText(feedback);
+        return feedback;
+    }
+
+    private void showPredictMenu() {
+        var menu = new JPopupMenu();
+        var on = new JCheckBoxMenuItem("Vorhersage-Modus an", predictor.enabled());
+        on.addActionListener(event -> {
+            predictor.enabled(on.isSelected());
+            predictButton.setText(on.isSelected() ? "Vorhersagen ✓" : "Vorhersagen ▸");
+            playbackInfo.setText(on.isSelected() ? "Vorhersage-Modus: Vor interessanten Schritten fragt CodeAtlas nach "
+                    + "(mit „Weiter“)." : "Vorhersage-Modus aus");
+        });
+        menu.add(on);
+        var spacing = new javax.swing.JMenu("Höchstens alle … Schritte");
+        var group = new ButtonGroup();
+        for (int gap : new int[]{1, 3, 5, 10}) {
+            var entry = new JRadioButtonMenuItem(gap + (gap == 1 ? " Schritt" : " Schritte"), predictor.gap() == gap);
+            entry.addActionListener(event -> predictor.gap(gap));
+            group.add(entry);
+            spacing.add(entry);
+        }
+        menu.add(spacing);
+        var score = new JMenuItem("Trefferquote: " + predictor.score());
+        score.setEnabled(false);
+        menu.add(score);
+        menu.show(predictButton, 0, predictButton.getHeight());
+    }
+
+    // ---- Einhängepunkte für Export und Präsentation ----
+
+    Predictor predictor() { return predictor; }
+    Presentation presentation() { return presentation; }
+    Trace.Result result() { return result; }
+    int stepIndex() { return index; }
+    void showStepForExport(int step) { showStep(step); }
+    JPanel codePane() { return codePane; }
+    JPanel visualPane() { return visualPane; }
+    JPanel statePane() { return statePane; }
+    JTabbedPane inspector() { return inspector; }
 
     private void jumpToBreakpoint(boolean forward) {
         int target = StepNavigator.breakpoint(result.steps(), index, project.breakpoints(), forward);
@@ -635,6 +734,7 @@ final class Workbench extends JPanel {
                     inspector.setSelectedIndex(inspector.indexOfTab("Probleme"));
                 }
                 ran = true;
+                predictor.reset();
                 if (result.steps().isEmpty() && !result.output().isBlank() && result.problems().isEmpty()) {
                     inspector.setSelectedIndex(1);
                 }

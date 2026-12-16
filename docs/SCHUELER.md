@@ -74,3 +74,11 @@ Gib den Klassencode nicht außerhalb der Klasse weiter.
 
 - CodeAtlas führt deinen Code wirklich aus. Lade nur Programme, denen du vertraust.
 - Gespeichert wird nur, wenn du **Speichern** klickst.
+
+## Export, Präsentation, Vorhersagen
+
+- **Exportieren ▾** (Java-Tab, Zeitleiste): Graph, Strukturen, Aufrufbaum, Quellcode mit markierter Zeile oder Variablentabelle als PNG (doppelte Auflösung) oder PDF. Exportiert wird immer im hellen Design – druckfreundlich, auch wenn die Oberfläche dunkel ist.
+- **Ablauf als PDF (Bildserie)**: Von/Bis/jeder n-te Schritt; je Schritt eine Seite mit Schrittnummer, Code-Ausschnitt (markierte Zeile) und Visualisierung – direkt für Arbeitsblätter.
+- **SQL** und **Automaten**: Knopf „Als Bild speichern“ (Stufentabelle bzw. Automat).
+- **Präsentationsmodus** (F12, Strg+Umschalt+P oder Ansicht ▾): Werkzeugleiste und Zustandsspalte verschwinden, Schrift wird groß. Weiter mit →, ↓, Leertaste, Bild↓ (Presenter-Fernbedienung), zurück mit ←, ↑, Bild↑; Pos1/Ende; Esc beendet. (F11 bleibt „Schritt weiter“.)
+- **Vorhersagen ▸**: Vor ausgewählten Schritten fragt CodeAtlas z. B. „Welchen Wert hat summe nach Zeile 7?“ oder „Welcher Knoten wird als Nächstes besucht?“. Antwort eingeben, dann Auflösung mit Trefferquote. Abstand einstellbar (1/3/5/10 Schritte), abschaltbar. Funktioniert mit allen Beispielen.

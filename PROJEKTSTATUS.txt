@@ -494,3 +494,7 @@ Leistung (Messung, 4 Kerne, headless)
   46 -> 23; 3000-Schritte-Stresstest 34 s -> ca. 31 s (Rest: Antwortzeit der Ziel-JVM je Objekt); Beispiele 16,9 s -> 15,3 s.
 - Start (Theme+Workbench+Layout) ca. 240 ms, Schrittwechsel inkl. Vollzeichnen ca. 5 ms: kein Handlungsbedarf.
 - checks/PerfCheck.java sichert Schwellen (600 Schritte < 60 s, Start < 5 s, Schrittwechsel < 50 ms).
+
+Export/Präsentation/Vorhersage: ExportImages (PNG 2x, eigener PDF-Writer mit JPEG/DCTDecode, immer hell),
+ExportMenu (Ansichten, Ablauf als PDF-Bildserie), Präsentationsmodus (F12), Predictor (Fragen aus der Aufzeichnung).
+SVG-Export nicht umgesetzt (stattdessen PNG + PDF). Abnahme: checks/ExportPresentCheck.java.
