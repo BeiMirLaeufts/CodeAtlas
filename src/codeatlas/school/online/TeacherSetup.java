@@ -87,9 +87,58 @@ public final class TeacherSetup {
         ClassStore store = access.openStore();
         byte[] placeholder = "Platzhalter, damit GitHub den Ordner anzeigt.\n".getBytes(StandardCharsets.UTF_8);
         for (String dir : new String[]{"accounts", "tasks", "submissions", "feedback", "private"}) {
-            store.write(dir + "/.gitkeep", placeholder, "CodeAtlas: Ordner " + dir, ClassStore.ANY);
+            store.write(dir + "/.gitkeep", placeholder, "CodeAtlas: Ordner", ClassStore.ANY);
         }
         store.write(ClassInfo.PATH, info.toBytes(), "CodeAtlas: Klasse eingerichtet", null);
+        return access;
+    }
+
+    /** Ergebnis von {@link #checkStore}: erreichbar und beschreibbar, schon eingerichtet. */
+    public record StoreCheck(boolean writable, boolean alreadyInitialized) {}
+
+    /**
+     * Prüft einen Ordner- oder WebDAV-Speicher: Auflisten, Probedatei schreiben und wieder löschen.
+     *
+     * @throws StoreException AUTH (App-Passwort falsch), NOT_FOUND, OFFLINE …
+     */
+    public static StoreCheck checkStore(ClassAccess target) throws IOException {
+        if (target.kind() == ClassAccess.Kind.GITHUB) {
+            TokenCheck check = check(target.apiBase(), target.owner(), target.repo(), target.token());
+            return new StoreCheck(check.canWrite(), check.alreadyInitialized());
+        }
+        if (target.kind() == ClassAccess.Kind.FOLDER) {
+            Path dir = Path.of(target.location());
+            if (!Files.isDirectory(dir)) throw new StoreException(StoreException.Kind.NOT_FOUND, "Den Ordner gibt es nicht: " + dir);
+        }
+        ClassStore store = target.openStore();
+        store.list("");
+        String probe = "codeatlas-probe-" + Long.toHexString(System.nanoTime()) + ".txt";
+        store.write(probe, Crypto.utf8("Probe"), "CodeAtlas: Probe", ClassStore.ANY);
+        store.delete(probe, "CodeAtlas: Probe", ClassStore.ANY);
+        return new StoreCheck(true, store.exists(ClassInfo.PATH));
+    }
+
+    /**
+     * Richtet einen Ordner- oder WebDAV-Speicher ein (wie {@link #initialize} für GitHub). {@code target} trägt
+     * noch den Platzhalter-Fingerprint ({@link ClassAccess#NO_FINGERPRINT}); zurück kommt der fertige Zugang.
+     */
+    public static ClassAccess initialize(ClassAccess target, String className, String teacherPassword) throws IOException {
+        if (target.kind() == ClassAccess.Kind.GITHUB) {
+            return initialize(target.apiBase(), target.owner(), target.repo(), target.token(), className, teacherPassword);
+        }
+        if (teacherPassword == null || teacherPassword.length() < Security.MIN_PASSWORD) {
+            throw new IllegalArgumentException("Das Lehrkraft-Passwort muss mindestens " + Security.MIN_PASSWORD + " Zeichen lang sein.");
+        }
+        StoreCheck check = checkStore(target);
+        if (check.alreadyInitialized()) {
+            throw new IllegalArgumentException("Dieser Speicherort ist schon eingerichtet. Zum Weiterarbeiten den Klassencode "
+                    + "und die Schlüsseldatei der Lehrkraft verwenden.");
+        }
+        Crypto.Keys keys = Crypto.Keys.generate();
+        ClassInfo info = ClassInfo.create(className == null || className.isBlank() ? "Klasse" : className.strip(), keys);
+        ClassAccess access = target.withFingerprint(info.fingerprint());
+        TeacherKeys.save(TeacherKeys.file(access.repoName()), keys, info.fingerprint(), teacherPassword);
+        access.openStore().write(ClassInfo.PATH, info.toBytes(), "CodeAtlas: Klasse eingerichtet", null);
         return access;
     }
 

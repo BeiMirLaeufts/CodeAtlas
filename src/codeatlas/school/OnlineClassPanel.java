@@ -38,6 +38,7 @@ final class OnlineClassPanel extends JPanel {
     final JButton lock = Ui.button("Sperren / Entsperren");
     final JButton delete = Ui.button("Löschen …");
     final JButton refresh = Ui.button("Aktualisieren");
+    final JButton archive = Ui.button("Klasse archivieren und löschen …");
     /** Zuletzt angelegte Konten samt Startpasswort (nur für Abnahmetests lesbar, die Oberfläche zeigt sie nur im Dialog). */
     private List<Accounts.Created> lastShown = List.of();
 
@@ -50,7 +51,9 @@ final class OnlineClassPanel extends JPanel {
         setBorder(Ui.padding(8, 12, 8));
         var top = Ui.page();
         var note = Ui.note("Hier legen Sie die Konten Ihrer Schülerinnen und Schüler an. Jedes Konto bekommt ein Startpasswort, "
-                + "das nur direkt nach dem Anlegen oder Zurücksetzen angezeigt wird. Danach ist es nicht mehr abrufbar (nur neu setzen).");
+                + "das nur direkt nach dem Anlegen oder Zurücksetzen angezeigt wird. Danach ist es nicht mehr abrufbar (nur neu setzen).\n"
+                + "Datenschutz: Als Benutzername ein Pseudonym wählen (z. B. s07), keinen Klarnamen. Der Name wird nur "
+                + "verschlüsselt gespeichert und ist nur für Sie lesbar. Siehe docs/DATENSCHUTZ.md.");
         note.setAlignmentX(LEFT_ALIGNMENT);
         top.add(note);
         add(top, BorderLayout.NORTH);
@@ -74,9 +77,9 @@ final class OnlineClassPanel extends JPanel {
         count.setAlignmentX(LEFT_ALIGNMENT);
         south.add(count);
         south.add(Box.createVerticalStrut(4));
-        var buttons = new JPanel(new GridLayout(3, 2, 6, 6));
+        var buttons = new JPanel(new GridLayout(4, 2, 6, 6));
         buttons.setOpaque(false);
-        for (JButton button : List.of(create, importList, reset, lock, delete, refresh)) buttons.add(button);
+        for (JButton button : List.of(create, importList, reset, lock, delete, refresh, archive)) buttons.add(button);
         buttons.setAlignmentX(LEFT_ALIGNMENT);
         south.add(buttons);
         add(south, BorderLayout.SOUTH);
@@ -93,6 +96,7 @@ final class OnlineClassPanel extends JPanel {
         });
         delete.addActionListener(event -> askDelete());
         refresh.addActionListener(event -> refresh());
+        archive.addActionListener(event -> askArchive());
     }
 
     /** Kleine Hilfe für Pixelgrößen (skaliert). */
@@ -184,9 +188,9 @@ final class OnlineClassPanel extends JPanel {
         var password = Ui.field(20);
         var form = Ui.page();
         form.setBorder(Ui.padding(4, 4, 4));
-        form.add(left(Ui.label("Name (steht in Abgaben und Rückmeldungen)", 12, false, Ui.MUTED)));
+        form.add(left(Ui.label("Name (wird nur verschlüsselt gespeichert)", 12, false, Ui.MUTED)));
         form.add(left(name));
-        form.add(left(Ui.label("Benutzername (leer: wird aus dem Namen gebildet)", 12, false, Ui.MUTED)));
+        form.add(left(Ui.label("Benutzername, Pseudonym (leer: s01, s02 …; keinen Klarnamen)", 12, false, Ui.MUTED)));
         form.add(left(user));
         form.add(left(Ui.label("Startpasswort (leer: wird erzeugt, mindestens 8 Zeichen)", 12, false, Ui.MUTED)));
         form.add(left(password));
@@ -227,6 +231,29 @@ final class OnlineClassPanel extends JPanel {
             return Boolean.TRUE;
         }, done -> {
             refresh(() -> busy.ok(disabled ? "Konto \"" + user + "\" ist gesperrt." : "Konto \"" + user + "\" ist wieder frei."));
+        });
+    }
+
+    /** Schuljahresende: alles lokal als ZIP sichern, dann den gemeinsamen Speicher der Klasse leeren. */
+    private void askArchive() {
+        if (java.awt.GraphicsEnvironment.isHeadless()) return;
+        if (JOptionPane.showConfirmDialog(this, "Alle Abgaben, Rückmeldungen, Noten und die Klassenliste werden als ZIP-Datei "
+                        + "auf diesem Rechner gespeichert.\nDanach werden ALLE Daten der Klasse im gemeinsamen Speicher gelöscht; "
+                        + "der Klassencode funktioniert nicht mehr.\n\nFortfahren?", "Klasse archivieren und löschen",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
+        java.nio.file.Path target = Ui.choose(this, true, "ZIP-Archiv (*.zip)", "codeatlas-archiv.zip", false, "zip");
+        if (target == null) return;
+        String typed = JOptionPane.showInputDialog(this, "Zur Bestätigung LÖSCHEN eingeben:", "Klasse löschen", JOptionPane.WARNING_MESSAGE);
+        if (typed == null || !typed.strip().equals("LÖSCHEN")) return;
+        busy.run("Klasse wird archiviert und gelöscht …", () -> codeatlas.school.online.ClassArchive.archiveAndDelete(accounts, target), result -> {
+            infos.clear();
+            model.fireTableDataChanged();
+            Ui.info(this, "Klasse gelöscht", "Archiv gespeichert: " + result.archive() + "\n" + result.submissions() + " Abgaben exportiert, "
+                    + result.deletedFiles() + " Dateien im Speicher gelöscht.\n"
+                    + (access.kind() == ClassAccess.Kind.GITHUB ? "Wichtig: Die Git-Historie enthält ältere Stände. Bitte das "
+                    + "Repository zusätzlich in GitHub löschen (Settings → Delete this repository).\n" : "")
+                    + "Das Archiv enthält personenbezogene Daten: sicher aufbewahren und nach Ablauf der Fristen löschen.\n"
+                    + "Bitte jetzt abmelden.");
         });
     }
 

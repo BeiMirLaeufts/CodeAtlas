@@ -109,17 +109,25 @@ Ausgabe. Variation: zwei Kinder vertauschen und erneut vorhersagen – welche Re
 in der Reihenfolge 4, 2, 6, 1, 3, 5, 7 einfügen. Mit **Höhe eines Baums** vergleichen (6 gegen 2) und über die
 Suchkosten diskutieren; **Inorder** liefert in beiden Fällen dieselbe sortierte Folge.
 
-## Schulmodus: Klasse online (GitHub)
+## Schulmodus: Klasse online
 
-Gemeinsamer Speicher ist ein **privates GitHub-Repository** je Klasse; einen eigenen Server braucht es nicht.
+Gemeinsamer Speicher je Klasse ist wahlweise ein **WebDAV-Ordner** (z. B. Schul-Nextcloud, Logineo NRW; empfohlen),
+ein **gemeinsamer Ordner** (Netzlaufwerk, Sync-Ordner) oder ein **privates GitHub-Repository** (US-Anbieter, nur mit
+Freigabe). Einen eigenen Server braucht es nicht.
+**Datenschutz (bitte vor dem Einsatz lesen):** [DATENSCHUTZ.md](DATENSCHUTZ.md).
 Technik und Sicherheitsmodell: [SCHULMODUS-ONLINE.md](SCHULMODUS-ONLINE.md).
 
-1. Oben auf **Schule** klicken, **Klasse online (GitHub)** wählen, **Weiter**, dann **Klasse einrichten (Lehrkraft) …**.
+0. **Klasse einrichten (Lehrkraft) …** fragt zuerst nach dem **Speicherort**. WebDAV: Adresse des (vorher angelegten)
+   Klassenordners, Benutzername, App-Passwort. Ordner: Pfad wählen. Danach Klassenname, Lehrkraft-Passwort,
+   **Klasse einrichten**, Klassencode kopieren, Schlüsseldatei sichern, **Fertig**. Für GitHub geht es mit
+   **Weiter zu GitHub …** in den Assistenten aus Schritt 1.
+1. GitHub: Oben auf **Schule** klicken, **Klasse online** wählen, **Weiter**, dann **Klasse einrichten (Lehrkraft) …**.
    Der Assistent hat vier Schritte: *GitHub-Zugang* (Token erzeugen, **Token prüfen**), Repository (ein öffentliches
    Repository wird abgelehnt), Klassenname und Lehrkraft-Passwort, *Klassencode* (**Klassencode kopieren**,
    **Als Textdatei speichern …**, **Schlüsseldatei sichern …**). Mit **Fertig** geht es zur Anmeldung als `lehrkraft`.
 2. Reiter **Klasse**: **Konto anlegen …** oder **Liste importieren …** (eine Zeile je Person:
-   `Name;Benutzername;Startpasswort`, nur der Name ist Pflicht). Die Startpasswörter erscheinen **nur einmal** auf den
+   `Name;Benutzername;Startpasswort`, nur der Name ist Pflicht). Als Benutzername ein **Pseudonym** verwenden (leer
+   lassen ergibt `s01`, `s02`, …); der Name wird nur verschlüsselt gespeichert. Die Startpasswörter erscheinen **nur einmal** auf den
    Zugangsblättern (kopieren, speichern, drucken). Außerdem **Passwort zurücksetzen**, **Sperren / Entsperren**, **Löschen …**.
 3. Reiter **Aufgaben**: **Neue Aufgabe …** legt einen Entwurf an, **Veröffentlichen …** gibt ihn für alle oder ausgewählte
    Schülerinnen und Schüler frei (mit Frist), **Zurückziehen** nimmt ihn zurück. **Probelauf (Editor)** testet die Aufgabe
@@ -128,8 +136,10 @@ Technik und Sicherheitsmodell: [SCHULMODUS-ONLINE.md](SCHULMODUS-ONLINE.md).
    **Rückmeldung senden**, oder **Noten vorschlagen** für alle ausgewerteten Abgaben ohne Note. **Code ansehen** lädt eine
    Abgabe in den Editor. Ein Warnsymbol in der Statusspalte zeigt eine Abgabe mit ungültiger Signatur oder unlesbarem Inhalt.
 5. Zweiter Rechner: dort beim Anmelden **Schlüsseldatei der Lehrkraft importieren …** wählen.
+6. Schuljahresende: Reiter **Klasse** → **Klasse archivieren und löschen …** speichert Klassenliste, Abgaben und Noten
+   als ZIP auf Ihrem Rechner und löscht danach alle Daten der Klasse im gemeinsamen Speicher.
 
-Wichtig: Der Klassencode enthält den Schreibzugang zum Repository. Er gehört nur an die Klasse.
+Wichtig: Der Klassencode enthält den Schreibzugang zum Speicher (Token bzw. App-Passwort). Er gehört nur an die Klasse.
 
 ## Grenzen (Version 0.1)
 

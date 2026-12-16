@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-/** Klassenspeicher in einem lokalen Ordner (Tests, Offline-Betrieb). Version = SHA-256 des Inhalts (gekürzt). */
+/** Klassenspeicher in einem Ordner: gemeinsamer Ordner (Netzlaufwerk, Nextcloud-Sync-Ordner), Tests, Offline-Betrieb. Version = SHA-256 des Inhalts (gekürzt). */
 public final class FolderStore implements ClassStore {
     private static final Object LOCK = new Object();
     private final Path root;
@@ -92,5 +92,18 @@ public final class FolderStore implements ClassStore {
             }
         }
         return result;
+    }
+
+    /** Entfernt leere Unterordner (nach dem Löschen einer Klasse). */
+    void removeEmptyDirectories() throws IOException {
+        if (!Files.isDirectory(root)) return;
+        try (Stream<Path> walk = Files.walk(root)) {
+            for (Path dir : walk.filter(Files::isDirectory).sorted(java.util.Comparator.reverseOrder()).toList()) {
+                if (dir.equals(root)) continue;
+                try (Stream<Path> inside = Files.list(dir)) {
+                    if (inside.findAny().isEmpty()) Files.delete(dir);
+                }
+            }
+        }
     }
 }
