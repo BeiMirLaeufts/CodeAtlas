@@ -51,6 +51,25 @@ Für Bäume stellst du im Testgraph-Editor den Modus **Baum** oder **BST** ein u
 | Klasse heißt anders als `Main` | Die öffentliche Klasse muss so heißen wie die Datei, und eine Klasse braucht `public static void main(String[] args)`. Mehrere Dateien gehen über einen Projektordner („Öffnen“ → Ordner wählen). |
 | Programm startet nicht (Doppelklick auf Starter) | Das JDK 21 fehlt oder ist nur eine JRE. Die Meldung im Fenster sagt, was zu tun ist; im Zweifel die Lehrkraft fragen. |
 
+## Schulmodus: Klasse online
+
+Wenn deine Lehrkraft eine Online-Klasse eingerichtet hat, bekommst du einen **Klassencode**, einen **Benutzernamen**
+und ein **Startpasswort**.
+
+1. Klicke oben auf **Schule**, wähle **Klasse online (GitHub)** und klicke **Weiter**.
+2. Trage Klassencode, Benutzername und Passwort ein und klicke **Anmelden**. **Angemeldet bleiben** merkt sich nur den
+   Benutzernamen, nie das Passwort.
+3. Beim ersten Mal musst du ein **eigenes Passwort wählen** (mindestens 8 Zeichen). Vergisst du es, kann nur die Lehrkraft
+   es zurücksetzen.
+4. Wähle eine Aufgabe aus der Liste. **In CodeAtlas öffnen** lädt den Startcode in den Editor, **Tests ausführen** prüft
+   deine Lösung (versteckte Tests prüft erst die Lehrkraft), **Abgeben** sendet sie. Du kannst mehrmals abgeben; es zählt
+   die letzte Version.
+5. Ohne Internet wartet die Abgabe auf deinem Rechner. Sobald du wieder online bist: **Jetzt senden**.
+6. Die Note und den Kommentar siehst du unter **Rückmeldung der Lehrkraft** (vorher **Aktualisieren** klicken).
+   **Abmelden** und **Passwort ändern** stehen oben.
+
+Gib den Klassencode nicht außerhalb der Klasse weiter.
+
 ## Gut zu wissen
 
 - CodeAtlas führt deinen Code wirklich aus. Lade nur Programme, denen du vertraust.

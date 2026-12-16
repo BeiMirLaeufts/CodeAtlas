@@ -158,7 +158,12 @@ final class Ui {
 
     /** Mehrzeiliger, umbrechender Hinweistext ohne Rahmen (passt sich der Breite an). */
     static JTextArea note(String text) {
-        var area = new JTextArea(text);
+        // Hinweistexte nehmen nicht am Scrollen teil: Sonst schiebt jedes setText (Schreibmarke ans Ende) die
+        // umgebende Seite nach unten, und der Anfang der Ansicht verschwindet.
+        var area = new JTextArea(text) {
+            @Override
+            public void scrollRectToVisible(java.awt.Rectangle rect) {}
+        };
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
         area.setEditable(false);

@@ -645,6 +645,10 @@ public class OnlineSchoolUiCheck {
             check(student.offline() && student.taskCount() == 1, "Offline: gecachte Aufgabe bleibt sichtbar");
             check(hasButton(student, "Jetzt senden") && button(student, "Jetzt senden").isVisible(), "Jetzt senden sichtbar");
         });
+        edt(() -> {
+            var page = (javax.swing.JScrollPane) student.getComponent(1);
+            check(page.getViewport().getViewPosition().y == 0, "Hinweistexte scrollen die Schüleransicht: y=" + page.getViewport().getViewPosition().y);
+        });
         shots("11_schueler_offline", sHolder[0], 380, 620);
         mock.start();
         edt(() -> student.flush());

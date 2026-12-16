@@ -328,7 +328,9 @@ public final class SchoolPanel extends JPanel {
     void enterOnline(Session session, ClassAccess access) {
         onlineSession = session;
         onlineAccess = access;
-        who.setText(session.className() + " · " + session.displayName() + " (" + session.role() + ")");
+        String role = session.role().toString();
+        who.setText(session.className() + " · " + session.displayName()
+                + (session.displayName().equals(role) ? "" : " (" + role + ")"));
         setActions(action("Passwort ändern", this::changePassword), action("Abmelden", this::logout));
         body.removeAll();
         JPanel view = session.role() == Role.LEHRER ? new OnlineTeacherView(this, host, session, access)

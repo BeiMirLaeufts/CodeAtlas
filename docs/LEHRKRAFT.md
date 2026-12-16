@@ -11,7 +11,7 @@ erlaubt Rückwärtsgehen und eignet sich für Fehlersuche und Gespräche an der 
 - Auf den Rechnern ein CodeAtlas-Paket installieren (macOS `.dmg`, Windows `.msi`, mit gebündeltem Java) oder ein
   vollständiges JDK 21 und das ZIP mit `CodeAtlas.jar` und Startern verteilen.
 - Vor der Stunde einmal starten und **Code ausführen** testen. Die Pakete sind nicht signiert (siehe README: Bestätigung beim ersten Start).
-- Es wird nichts ins Netz übertragen. Der Betrieb ist offline möglich.
+- Es wird nichts ins Netz übertragen, außer Sie nutzen den Schulmodus **Klasse online** (siehe unten). Der Betrieb ist offline möglich.
 - Sicherheit: Schülercode läuft mit den Rechten der angemeldeten Person. Für den Unterricht mit eigenem Code ist das üblich;
   fremde Dateien nicht ungeprüft öffnen.
 
@@ -108,6 +108,28 @@ Ausgabe. Variation: zwei Kinder vertauschen und erneut vorhersagen – welche Re
 **Unterrichtsidee 2: Entarteter vs. ausgeglichener BST.** Die Werte 1 bis 7 einmal sortiert (1, 2, …, 7) und einmal
 in der Reihenfolge 4, 2, 6, 1, 3, 5, 7 einfügen. Mit **Höhe eines Baums** vergleichen (6 gegen 2) und über die
 Suchkosten diskutieren; **Inorder** liefert in beiden Fällen dieselbe sortierte Folge.
+
+## Schulmodus: Klasse online (GitHub)
+
+Gemeinsamer Speicher ist ein **privates GitHub-Repository** je Klasse; einen eigenen Server braucht es nicht.
+Technik und Sicherheitsmodell: [SCHULMODUS-ONLINE.md](SCHULMODUS-ONLINE.md).
+
+1. Oben auf **Schule** klicken, **Klasse online (GitHub)** wählen, **Weiter**, dann **Klasse einrichten (Lehrkraft) …**.
+   Der Assistent hat vier Schritte: *GitHub-Zugang* (Token erzeugen, **Token prüfen**), Repository (ein öffentliches
+   Repository wird abgelehnt), Klassenname und Lehrkraft-Passwort, *Klassencode* (**Klassencode kopieren**,
+   **Als Textdatei speichern …**, **Schlüsseldatei sichern …**). Mit **Fertig** geht es zur Anmeldung als `lehrkraft`.
+2. Reiter **Klasse**: **Konto anlegen …** oder **Liste importieren …** (eine Zeile je Person:
+   `Name;Benutzername;Startpasswort`, nur der Name ist Pflicht). Die Startpasswörter erscheinen **nur einmal** auf den
+   Zugangsblättern (kopieren, speichern, drucken). Außerdem **Passwort zurücksetzen**, **Sperren / Entsperren**, **Löschen …**.
+3. Reiter **Aufgaben**: **Neue Aufgabe …** legt einen Entwurf an, **Veröffentlichen …** gibt ihn für alle oder ausgewählte
+   Schülerinnen und Schüler frei (mit Frist), **Zurückziehen** nimmt ihn zurück. **Probelauf (Editor)** testet die Aufgabe
+   mit dem Code im Editor.
+4. Reiter **Abgaben**: Aufgabe wählen, **Alle auswerten** (inklusive versteckter Tests), Note und Kommentar eintragen und
+   **Rückmeldung senden**, oder **Noten vorschlagen** für alle ausgewerteten Abgaben ohne Note. **Code ansehen** lädt eine
+   Abgabe in den Editor. Ein Warnsymbol in der Statusspalte zeigt eine Abgabe mit ungültiger Signatur oder unlesbarem Inhalt.
+5. Zweiter Rechner: dort beim Anmelden **Schlüsseldatei der Lehrkraft importieren …** wählen.
+
+Wichtig: Der Klassencode enthält den Schreibzugang zum Repository. Er gehört nur an die Klasse.
 
 ## Grenzen (Version 0.1)
 
