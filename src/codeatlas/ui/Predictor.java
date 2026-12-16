@@ -107,11 +107,29 @@ final class Predictor {
                         "Welchen Wert hat " + cell + " nach Zeile " + now.line() + "?", value);
             }
         }
+        // Abitur-List: Das aktuelle Element ist in der Aufzeichnung mit "▸ " markiert.
+        for (Variable later : after.variables()) {
+            Variable earlier = now.variable(later.name());
+            if (earlier == null || !later.collection() || !earlier.collection()) continue;
+            String was = current(earlier);
+            String is = current(later);
+            if (is == null || is.equals(was) || is.length() > 24) continue;
+            return new Question(step, Kind.VALUE, later.name(),
+                    "Auf welchem Element steht die Liste " + later.name() + " nach Zeile " + now.line() + "?", is);
+        }
         for (Variable later : after.variables()) {
             if (!simple(later) || later.name().equals("args") || now.variable(later.name()) != null) continue;
             if (later.value().length() > 24 || later.value().equals("null")) continue;
             return new Question(step, Kind.VALUE, later.name(),
                     "Welchen Wert bekommt " + later.name() + " in Zeile " + now.line() + "?", later.value());
+        }
+        return null;
+    }
+
+    /** Aktuelles Element einer Abitur-List (Eintrag mit Markierung "▸ "), sonst null. */
+    private static String current(Variable list) {
+        for (String item : list.items()) {
+            if (item.startsWith("▸ ")) return item.substring(2).strip();
         }
         return null;
     }
