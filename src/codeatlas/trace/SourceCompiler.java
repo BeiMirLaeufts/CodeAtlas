@@ -1,5 +1,6 @@
 package codeatlas.trace;
 
+import codeatlas.lesson.Abitur;
 import codeatlas.lesson.Lesson;
 import codeatlas.model.Problem;
 
@@ -23,7 +24,13 @@ final class SourceCompiler {
             "[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*\\.java");
     private static final Pattern PACKAGE = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;");
 
-    record Compilation(String entryClass, String classPath, String error, List<Problem> problems) {
+    /** abitur: die dazukompilierten NRW-Abiturklassen (siehe {@link Abitur}). */
+    record Compilation(String entryClass, String classPath, String error, List<Problem> problems,
+                       java.util.Set<String> abitur) {
+        Compilation(String entryClass, String classPath, String error, List<Problem> problems) {
+            this(entryClass, classPath, error, problems, java.util.Set.of());
+        }
+
         Compilation(String entryClass, String classPath, String error) {
             this(entryClass, classPath, error, List.of());
         }
@@ -54,6 +61,11 @@ final class SourceCompiler {
             Path target = root.resolve(entry.getKey());
             Files.createDirectories(target.getParent());
             inputs.add(Files.writeString(target, entry.getValue(), StandardCharsets.UTF_8));
+        }
+        // NRW-Abiturklassen liegen im Standardpaket und kommen nur bei Bedarf dazu (sonst verdeckt List java.util.List).
+        var abitur = Abitur.needed(sources, Abitur.always());
+        for (String name : abitur) {
+            inputs.add(Files.writeString(root.resolve(name + ".java"), Abitur.source(name), StandardCharsets.UTF_8));
         }
         Path output = Files.createDirectory(temp.resolve("classes"));
         Path lessonApi = Path.of(Lesson.class.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -97,7 +109,7 @@ final class SourceCompiler {
             return new Compilation("", "", text + " " + hint,
                     List.of(new Problem(Problem.Kind.COMPILE, mainFile, 0, text, hint)));
         }
-        return new Compilation(entry, output + java.io.File.pathSeparator + lessonApi, "");
+        return new Compilation(entry, output + java.io.File.pathSeparator + lessonApi, "", List.of(), abitur);
     }
 
     private static Compilation failed(String message) {

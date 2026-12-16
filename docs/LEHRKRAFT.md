@@ -109,6 +109,31 @@ Ausgabe. Variation: zwei Kinder vertauschen und erneut vorhersagen – welche Re
 in der Reihenfolge 4, 2, 6, 1, 3, 5, 7 einfügen. Mit **Höhe eines Baums** vergleichen (6 gegen 2) und über die
 Suchkosten diskutieren; **Inorder** liefert in beiden Fällen dieselbe sortierte Folge.
 
+## NRW-Abiturklassen (Zentralabitur Informatik)
+
+CodeAtlas bringt die Klassen aus den Materialien zum Zentralabitur NRW mit – als eigene Umsetzung nach der
+öffentlichen Schnittstellenbeschreibung: `List`, `Queue`, `Stack`, `BinaryTree`, `BinarySearchTree` mit
+`ComparableContent`, `Graph`, `Vertex`, `Edge` sowie `DatabaseConnector` und `QueryResult`. Schülerinnen und
+Schüler programmieren damit wie in der Klausur, ohne `import`.
+
+- **Automatisch:** Benutzt ein Programm (im Standardpaket, ohne `package`) einen dieser Namen, kompiliert CodeAtlas
+  die passenden Klassen dazu. Eigene Klassen gleichen Namens und Einzelimporte wie `import java.util.List;` haben
+  Vorrang; bei `import java.util.*;` wird die Abitur-`List` nur genommen, wenn typische Methoden wie `toFirst()` oder
+  `hasAccess()` vorkommen.
+- **Schalter:** *Ansicht → NRW-Abiturklassen bereitstellen* stellt immer alle Klassen bereit.
+- **Aufzeichnung:** Schritte innerhalb der Abiturklassen werden übersprungen; man sieht nur den eigenen Code.
+- **Darstellung:** `List`, `Queue` und `Stack` erscheinen im Tab *Strukturen* als Karten, bei der `List` ist das
+  aktuelle Element markiert („aktuell“). Bäume erscheinen im Heap als Baum. Ein `Graph` wird automatisch in der
+  Graphansicht gezeichnet (markierte Knoten wie besucht, markierte Kanten hervorgehoben, Gewichte an den Kanten),
+  solange keine eigenen Graphrollen gesetzt sind. Ein `QueryResult` erscheint als Tabelle.
+- **Datenbank:** `DatabaseConnector` arbeitet gegen die eingebaute SQL-Engine. IP, Port, Benutzer und Passwort
+  werden ignoriert, der Datenbankname wählt die Beispieldatenbank (`schule`, `bibliothek`, `leer`; sonst `schule`).
+- **Beispiele:** Menü *Beispiele → NRW-Abitur* (List, Stack-Klammerprüfung, Queue, Suchbaum, Tiefensuche mit
+  Markierungen, Datenbankabfrage).
+
+Maßgeblich für die Klausur bleibt die offizielle Dokumentation; die CodeAtlas-Umsetzung folgt den dort beschriebenen
+Methoden und Randfällen (z. B. `null` wird nie eingefügt, `remove()` am Listenende lässt kein aktuelles Element).
+
 ## Schulmodus: Klasse online (GitHub)
 
 Gemeinsamer Speicher ist ein **privates GitHub-Repository** je Klasse; einen eigenen Server braucht es nicht.

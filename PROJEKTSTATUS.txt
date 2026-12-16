@@ -301,6 +301,25 @@ Stand: vollständig offline/dateibasiert. Seitenpanel rechts im Hauptfenster.
     Mausereignis bauen, Simulation, Konstruktionen, Aufgabenrückmeldung).
     Beide laufen in java Build.java --check.
 
+[x] NRW-Abiturklassen (src/codeatlas/lesson/Abitur.java, AbiturSql.java):
+    List, Queue, Stack, BinaryTree, BinarySearchTree, ComparableContent,
+    Graph, Vertex, Edge, DatabaseConnector, QueryResult – eigene Umsetzung nach
+    der öffentlichen Schnittstellenbeschreibung, im Standardpaket ohne import.
+    Sie werden nur dazukompiliert, wenn das Programm sie benutzt (Erkennung
+    über Bezeichner; eigene Klassen, Einzelimporte und java.util.* ohne
+    typische Abitur-Methoden haben Vorrang) oder wenn „Ansicht → NRW-
+    Abiturklassen bereitstellen“ an ist. Schritte in den Klassen (und in der
+    SQL-Engine dahinter) werden übersprungen. Darstellung: List/Queue/Stack als
+    Sequenzkarte (aktuelles List-Element markiert), Bäume im Heap als Baum
+    (leere Teilbäume ausgeblendet, Inhalt im Knoten), Graph automatisch in der
+    Graphansicht (markierte Knoten = besucht, markierte Kanten, Gewichte),
+    QueryResult als Tabelle. DatabaseConnector nutzt die eingebaute SQL-Engine
+    (Datenbankname wählt schule/bibliothek/leer). Sechs Beispiele „NRW-Abitur“.
+    checks/AbiturClassesCheck.java (Spezifikation inkl. Randfälle, JDI-Läufe).
+    OFFEN: Kantengewichte werden in der Graphansicht gerundet; Schülercode in
+    einem eigenen package sieht die Klassen nicht (Standardpaket wie in der
+    Schule).
+
 GRENZEN DIESER VERSION
 Aufzeichnung (Java-Tab)
 - Aufgezeichnet wird der Hauptthread, Momentaufnahmen entstehen auf Zeilenebene (eine
@@ -365,6 +384,8 @@ OFFEN
     Turingmaschinen; Komplexitäts-Checkboxen im hellen Design kontrastarm.
 
 ÄNDERUNGSVERLAUF
+16.12.2026 – NRW-Abiturklassen mit automatischer Bereitstellung, Visualisierung,
+             Beispielen und AbiturClassesCheck.
 16.12.2026 – Baum-Beispiele, Baum-/BST-Testgraphformat und Baum-API (root,
              children, left, right, isTree) mit TreeExamplesCheck.
 02.12.2026 – Name CodeAtlas und Projektstruktur angelegt.
