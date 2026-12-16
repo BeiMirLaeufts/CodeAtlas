@@ -6,7 +6,7 @@ Schülerinnen und Schüler können jeden Schritt vor und zurück nachvollziehen,
 
 Aktueller Stand: Version 0.3.0 (Prototyp). Das Fenster hat drei Bereiche: **Java** (Programme Schritt für Schritt
 nachvollziehen), **SQL** (Abfragen Stufe für Stufe) und **Theoretische Informatik** (Automaten, Grammatiken,
-Turingmaschinen, Komplexität). Dazu kommt der **Schulmodus** für Lehrkräfte und Schüler. Details stehen in
+Kellerautomaten, Turingmaschinen, Komplexität). Dazu kommt der **Schulmodus** für Lehrkräfte und Schüler. Details stehen in
 [PROJEKTSTATUS.txt](PROJEKTSTATUS.txt).
 
 ![Startansicht mit geladenem BFS-Beispiel](docs/images/1-start.png)
@@ -31,7 +31,7 @@ eigene Aufnahmen ersetzt werden.)*
 **SQL**: eigene SQL-Engine im Speicher mit Zwischentabellen je Stufe (FROM, JOIN, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT)
 
 **Theoretische Informatik**: endliche Automaten (DEA/NEA, Potenzmengenkonstruktion, Minimierung), reguläre Ausdrücke,
-kontextfreie Grammatiken (Ableitungsbaum, CYK), Turingmaschinen, Komplexität; Aufgabenkarten mit Gegenbeispielen, Glossar
+kontextfreie Grammatiken (Ableitungsbaum, CYK), Kellerautomaten (Keller und Konfigurationen Schritt für Schritt), Turingmaschinen, Komplexität; Aufgabenkarten mit Gegenbeispielen, Glossar
 
 **Schulmodus**: Lehrkräfte erstellen Aufgaben mit automatischen Tests (auch versteckten), werten Abgaben der Klasse aus und
 geben Rückmeldungen zurück; Schüler laden Aufgaben, testen und geben ab (zunächst über Dateien, ohne Internet)

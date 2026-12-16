@@ -38,9 +38,78 @@ final class AutomatonCanvas extends JComponent {
         return input == null ? null : input.toString();
     };
 
-    private Automaton automaton = new Automaton();
+    /** Was die Zeichenfläche darstellt: endlicher Automat oder Kellerautomat. */
+    interface Diagram {
+        Set<String> states();
+        Set<String> accepting();
+        String start();
+        int[] position(String state);
+        boolean addState(String name);
+        void removeState(String name);
+        void setStart(String name);
+        void setAccepting(String name, boolean value);
+        void setPosition(String name, int x, int y);
+        void removeTransitions(String from, String to);
+        /** Beschriftungszeilen je Kante, Schlüssel »von\0nach«. */
+        Map<String, List<String>> labels();
+        String prompt(String from, String to);
+        /** Fügt Übergänge aus der Eingabe hinzu; liefert eine Fehlermeldung oder null. */
+        String add(String from, String to, String input);
+        default String display(String state) { return Automaton.display(state); }
+    }
+
+    static Diagram of(Automaton a) {
+        return new Diagram() {
+            public Set<String> states() { return a.states(); }
+            public Set<String> accepting() { return a.accepting(); }
+            public String start() { return a.start(); }
+            public int[] position(String state) { return a.position(state); }
+            public boolean addState(String name) { return a.addState(name); }
+            public void removeState(String name) { a.removeState(name); }
+            public void setStart(String name) { a.setStart(name); }
+            public void setAccepting(String name, boolean value) { a.setAccepting(name, value); }
+            public void setPosition(String name, int x, int y) { a.setPosition(name, x, y); }
+            public void removeTransitions(String from, String to) { a.removeTransitions(from, to); }
+
+            public Map<String, List<String>> labels() {
+                var groups = new LinkedHashMap<String, TreeSet<Character>>();
+                for (Transition t : a.transitions()) groups.computeIfAbsent(key(t.from(), t.to()), k -> new TreeSet<>()).add(t.symbol());
+                var out = new LinkedHashMap<String, List<String>>();
+                for (var e : groups.entrySet()) {
+                    var text = new StringBuilder();
+                    for (char c : e.getValue()) text.append(text.length() > 0 ? "," : "").append(c);
+                    out.put(e.getKey(), List.of(text.toString()));
+                }
+                return out;
+            }
+
+            public String prompt(String from, String to) {
+                return "Zeichen für den Übergang " + Automaton.display(from) + " → " + Automaton.display(to)
+                        + "\n(mehrere durch Komma trennen, ε für Leerübergang):";
+            }
+
+            public String add(String from, String to, String input) {
+                for (String part : input.split(",")) {
+                    String symbol = part.strip();
+                    if (symbol.equals("eps")) symbol = "ε";
+                    if (symbol.length() == 1) a.addTransition(from, symbol.charAt(0), to);
+                }
+                return null;
+            }
+        };
+    }
+
+    static String key(String from, String to) {
+        return from + "\0" + to;
+    }
+
+    /** Zeigt Eingabefehler an (in Tests ersetzbar). */
+    static java.util.function.BiConsumer<java.awt.Component, String> errorSink =
+            (parent, message) -> JOptionPane.showMessageDialog(parent, message, "Übergang", JOptionPane.WARNING_MESSAGE);
+
+    private Diagram automaton = of(new Automaton());
     private Set<String> active = Set.of();
-    private Set<Transition> used = Set.of();
+    private Set<String> used = Set.of();
     private boolean editable = true;
     private Tool tool = Tool.VERSCHIEBEN;
     private Runnable onChange = () -> {};
@@ -70,6 +139,10 @@ final class AutomatonCanvas extends JComponent {
     }
 
     void setAutomaton(Automaton automaton) {
+        setDiagram(of(automaton));
+    }
+
+    void setDiagram(Diagram automaton) {
         this.automaton = automaton;
         this.active = Set.of();
         this.used = Set.of();
@@ -77,8 +150,15 @@ final class AutomatonCanvas extends JComponent {
     }
 
     void setHighlight(Set<String> active, Set<Transition> used) {
+        var keys = new java.util.HashSet<String>();
+        for (Transition t : used) keys.add(key(t.from(), t.to()));
+        setHighlightEdges(active, keys);
+    }
+
+    /** Hebt Zustände und Kanten (Schlüssel »von\0nach«) hervor. */
+    void setHighlightEdges(Set<String> active, Set<String> edges) {
         this.active = active;
-        this.used = used;
+        this.used = edges;
         repaint();
     }
 
@@ -214,14 +294,10 @@ final class AutomatonCanvas extends JComponent {
             linkFrom = null;
             mouse = null;
             if (target != null) {
-                String input = symbolPrompt.apply(this, "Zeichen für den Übergang " + Automaton.display(from) + " → "
-                        + Automaton.display(target) + "\n(mehrere durch Komma trennen, ε für Leerübergang):");
+                String input = symbolPrompt.apply(this, automaton.prompt(from, target));
                 if (input != null) {
-                    for (String part : input.split(",")) {
-                        String symbol = part.strip();
-                        if (symbol.equals("eps")) symbol = "ε";
-                        if (symbol.length() == 1) automaton.addTransition(from, symbol.charAt(0), target);
-                    }
+                    String error = automaton.add(from, target, input);
+                    if (error != null) errorSink.accept(this, error);
                     changed();
                 }
             }
@@ -256,17 +332,10 @@ final class AutomatonCanvas extends JComponent {
             g.dispose();
             return;
         }
-        // Übergänge gruppieren
-        var groups = new LinkedHashMap<String, TreeSet<Character>>();
-        var usedGroups = new java.util.HashSet<String>();
-        for (Transition t : automaton.transitions()) {
-            String key = t.from() + "\0" + t.to();
-            groups.computeIfAbsent(key, k -> new TreeSet<>()).add(t.symbol());
-            if (used.contains(t)) usedGroups.add(key);
-        }
+        var groups = automaton.labels();
         for (var e : groups.entrySet()) {
             String[] ends = e.getKey().split("\0");
-            drawEdge(g, ends[0], ends[1], e.getValue(), usedGroups.contains(e.getKey()), groups.containsKey(ends[1] + "\0" + ends[0]));
+            drawEdge(g, ends[0], ends[1], e.getValue(), used.contains(e.getKey()), groups.containsKey(key(ends[1], ends[0])));
         }
         if (linkFrom != null && mouse != null) {
             int[] p = automaton.position(linkFrom);
@@ -303,22 +372,20 @@ final class AutomatonCanvas extends JComponent {
             arrow(g, new Point2D.Double(c.x - r - 34, c.y), new Point2D.Double(c.x - r, c.y));
         }
         g.setColor(Theme.TEXT);
-        String label = Automaton.display(name);
+        String label = automaton.display(name);
         int size = label.length() > 6 ? 10 : label.length() > 3 ? 12 : 14;
         g.setFont(Theme.sans(Font.BOLD, Math.max(8, (int) (size * Math.max(scale, 0.75)))));
         FontMetrics fm = g.getFontMetrics();
         g.drawString(label, (float) (c.x - fm.stringWidth(label) / 2.0), (float) (c.y + fm.getAscent() / 2.0 - 2));
     }
 
-    private void drawEdge(Graphics2D g, String from, String to, Set<Character> symbols, boolean highlighted, boolean hasReverse) {
+    private void drawEdge(Graphics2D g, String from, String to, List<String> lines, boolean highlighted, boolean hasReverse) {
         int[] pf = automaton.position(from);
         int[] pt = automaton.position(to);
         if (pf == null || pt == null) return;
         var a = toView(pf);
         var b = toView(pt);
         double r = R * scale;
-        var text = new StringBuilder();
-        for (char s : symbols) text.append(text.length() > 0 ? "," : "").append(s);
         g.setColor(highlighted ? Theme.GOLD : Theme.MUTED);
         g.setStroke(new BasicStroke(highlighted ? 3f : 1.8f));
         Point2D.Double labelAt;
@@ -329,7 +396,7 @@ final class AutomatonCanvas extends JComponent {
             path.curveTo(a.x - r * 1.5, top - r * 2.2, a.x + r * 1.5, top - r * 2.2, a.x + r * 0.45, top + 3);
             g.draw(path);
             head(g, new Point2D.Double(a.x + r * 0.9, top - r * 0.9), new Point2D.Double(a.x + r * 0.45, top + 3));
-            labelAt = new Point2D.Double(a.x, top - r * 1.55 - 4);
+            labelAt = new Point2D.Double(a.x, top - r * 1.55 - 4 - (lines.size() - 1) * 8);
         } else {
             double dx = b.x - a.x;
             double dy = b.y - a.y;
@@ -350,14 +417,19 @@ final class AutomatonCanvas extends JComponent {
             double side = hasReverse ? 1 : 1;
             labelAt = new Point2D.Double(mx + nx * 13 * side, my + ny * 13 * side);
         }
-        g.setFont(Theme.sans(Font.BOLD, 14));
+        g.setFont(lines.size() > 1 || lines.getFirst().length() > 6 ? Theme.sans(Font.BOLD, 12) : Theme.sans(Font.BOLD, 14));
         FontMetrics fm = g.getFontMetrics();
-        String label = text.toString();
-        g.setColor(Theme.PANEL);
-        g.fillRoundRect((int) (labelAt.x - fm.stringWidth(label) / 2.0 - 3), (int) (labelAt.y - fm.getAscent() / 2.0 - 3),
-                fm.stringWidth(label) + 6, fm.getHeight(), 6, 6);
-        g.setColor(highlighted ? Theme.GOLD : Theme.TEXT);
-        g.drawString(label, (float) (labelAt.x - fm.stringWidth(label) / 2.0), (float) (labelAt.y + fm.getAscent() / 2.0 - 1));
+        int lineHeight = fm.getHeight() - 1;
+        double y0 = labelAt.y - (lines.size() - 1) * lineHeight / 2.0;
+        for (int i = 0; i < lines.size(); i++) {
+            String label = lines.get(i);
+            double y = y0 + i * lineHeight;
+            g.setColor(Theme.PANEL);
+            g.fillRoundRect((int) (labelAt.x - fm.stringWidth(label) / 2.0 - 3), (int) (y - fm.getAscent() / 2.0 - 3),
+                    fm.stringWidth(label) + 6, fm.getHeight(), 6, 6);
+            g.setColor(highlighted ? Theme.GOLD : Theme.TEXT);
+            g.drawString(label, (float) (labelAt.x - fm.stringWidth(label) / 2.0), (float) (y + fm.getAscent() / 2.0 - 1));
+        }
         edgeLabels.add(new Object[]{from, to, new Point2D.Double(labelAt.x, labelAt.y)});
     }
 

@@ -466,6 +466,7 @@ public final class Trees {
             if (size() >= GraphSpec.MAX_NODES) {
                 throw new IllegalArgumentException("Es sind höchstens " + GraphSpec.MAX_NODES + " Knoten möglich.");
             }
+            pendingNode = null;
             var path = new ArrayList<>(search.path());
             if (path.isEmpty()) {
                 root = value;
@@ -487,6 +488,7 @@ public final class Trees {
                 current = value < current ? left.get(current) : right.get(current);
             }
             if (current == null) throw new IllegalArgumentException("Der Wert " + value + " ist nicht im Baum.");
+            pendingNode = null;
             Integer l = left.get(value);
             Integer r = right.get(value);
             String explanation;
@@ -544,6 +546,7 @@ public final class Trees {
         }
 
         public void clear() {
+            pendingNode = null;
             root = null;
             left.clear();
             right.clear();
@@ -580,6 +583,169 @@ public final class Trees {
             int r = avl(right.get(node), found);
             if (found[0] == null && Math.abs(l - r) > 1) found[0] = node;
             return 1 + Math.max(l, r);
+        }
+
+        /** Balancefaktor = Höhe des linken minus Höhe des rechten Teilbaums (AVL: −1, 0 oder +1). */
+        public int balance(int node) {
+            return height(left.get(node)) - height(right.get(node));
+        }
+
+        /** Balancefaktoren aller Knoten (für die Anzeige). */
+        public Map<Integer, Integer> balances() {
+            var result = new java.util.LinkedHashMap<Integer, Integer>();
+            for (int node : preorder()) result.put(node, balance(node));
+            return result;
+        }
+
+        private Integer parentOf(int node) {
+            for (var e : left.entrySet()) if (e.getValue() == node) return e.getKey();
+            for (var e : right.entrySet()) if (e.getValue() == node) return e.getKey();
+            return null;
+        }
+
+        /** Linksrotation um x: das rechte Kind y wird zur Wurzel des Teilbaums, x sein linkes Kind. */
+        public void rotateLeft(int x) {
+            Integer y = right.get(x);
+            if (y == null) throw new IllegalArgumentException("Linksrotation um " + x + " braucht ein rechtes Kind.");
+            Integer parent = parentOf(x);
+            putOrRemove(right, x, left.get(y));
+            left.put(y, x);
+            replace(parent, x, y);
+        }
+
+        /** Rechtsrotation um x: das linke Kind y wird zur Wurzel des Teilbaums, x sein rechtes Kind. */
+        public void rotateRight(int x) {
+            Integer y = left.get(x);
+            if (y == null) throw new IllegalArgumentException("Rechtsrotation um " + x + " braucht ein linkes Kind.");
+            Integer parent = parentOf(x);
+            putOrRemove(left, x, right.get(y));
+            right.put(y, x);
+            replace(parent, x, y);
+        }
+
+        /** Art der nötigen AVL-Rotation. */
+        public enum Rotation {
+            LINKS("Linksrotation"), RECHTS("Rechtsrotation"),
+            LINKS_RECHTS("Links-Rechts-Rotation"), RECHTS_LINKS("Rechts-Links-Rotation");
+
+            public final String title;
+
+            Rotation(String title) {
+                this.title = title;
+            }
+        }
+
+        /** Ein ausgeführter Rotationsschritt: Fall, Knoten mit verletzter Bedingung, um welchen Knoten gedreht wurde, Erklärung. */
+        public record AvlStep(Rotation kind, int unbalanced, int pivot, boolean firstHalf, String explanation) {}
+
+        /** Welche Rotation am tiefsten unausgeglichenen Knoten nötig ist (null: AVL-Bedingung überall erfüllt). */
+        public Rotation plannedRotation() {
+            if (pendingNode != null) return pendingKind;
+            Integer n = avlViolation();
+            if (n == null) return null;
+            if (balance(n) > 1) return balance(left.get(n)) >= 0 ? Rotation.RECHTS : Rotation.LINKS_RECHTS;
+            return balance(right.get(n)) <= 0 ? Rotation.LINKS : Rotation.RECHTS_LINKS;
+        }
+
+        /** Erklärt die anstehende Rotation, ohne den Baum zu ändern (null: nichts zu tun). */
+        public String plannedText() {
+            Rotation kind = plannedRotation();
+            if (kind == null) return null;
+            if (pendingNode != null) {
+                return "Teil 2 der Doppelrotation: " + kind.title + " um " + pendingNode + " (Balancefaktor "
+                        + (balance(pendingNode) > 0 ? "+" : "") + balance(pendingNode) + ").";
+            }
+            int n = avlViolation();
+            int bf = balance(n);
+            String side = bf > 1 ? "links" : "rechts";
+            String text = "Knoten " + n + " hat Balancefaktor " + (bf > 0 ? "+" : "") + bf + ": Sein " + side
+                    + "er Teilbaum ist um " + Math.abs(bf) + " höher. ";
+            return text + switch (kind) {
+                case RECHTS -> "Das Übergewicht liegt außen links (Links-Links-Fall) → Rechtsrotation um " + n + ".";
+                case LINKS -> "Das Übergewicht liegt außen rechts (Rechts-Rechts-Fall) → Linksrotation um " + n + ".";
+                case LINKS_RECHTS -> "Das Übergewicht liegt innen (Links-Rechts-Fall: linkes Kind " + left.get(n)
+                        + " ist rechtslastig) → Doppelrotation: erst Linksrotation um " + left.get(n) + ", dann Rechtsrotation um " + n + ".";
+                case RECHTS_LINKS -> "Das Übergewicht liegt innen (Rechts-Links-Fall: rechtes Kind " + right.get(n)
+                        + " ist linkslastig) → Doppelrotation: erst Rechtsrotation um " + right.get(n) + ", dann Linksrotation um " + n + ".";
+            };
+        }
+
+        /**
+         * Führt genau eine Einzelrotation aus (bei Doppelrotationen zuerst die innere). Liefert den Schritt oder null,
+         * wenn der Baum bereits AVL-ausgeglichen ist. Die Suchbaum-Eigenschaft bleibt immer erhalten.
+         */
+        public AvlStep rotateStep() {
+            Rotation kind = plannedRotation();
+            if (kind == null) return null;
+            if (pendingNode != null) {
+                int n = pendingNode;
+                pendingNode = null;
+                pendingKind = null;
+                int y = kind == Rotation.RECHTS ? left.get(n) : right.get(n);
+                if (kind == Rotation.RECHTS) rotateRight(n);
+                else rotateLeft(n);
+                return new AvlStep(kind, n, n, false, "Teil 2: " + kind.title + " um " + n + " – " + y
+                        + " steigt an die Spitze des Teilbaums, " + n + " wird sein " + (kind == Rotation.RECHTS ? "rechtes" : "linkes") + " Kind.");
+            }
+            int n = avlViolation();
+            return switch (kind) {
+                case RECHTS -> {
+                    int y = left.get(n);
+                    rotateRight(n);
+                    yield new AvlStep(kind, n, n, false, "Rechtsrotation um " + n + ": " + y + " steigt auf, " + n
+                            + " wird sein rechtes Kind; der rechte Teilbaum von " + y + " wandert als linker Teilbaum zu " + n + ".");
+                }
+                case LINKS -> {
+                    int y = right.get(n);
+                    rotateLeft(n);
+                    yield new AvlStep(kind, n, n, false, "Linksrotation um " + n + ": " + y + " steigt auf, " + n
+                            + " wird sein linkes Kind; der linke Teilbaum von " + y + " wandert als rechter Teilbaum zu " + n + ".");
+                }
+                case LINKS_RECHTS -> {
+                    int c = left.get(n);
+                    int g = right.get(c);
+                    rotateLeft(c);
+                    pendingNode = n;
+                    pendingKind = Rotation.RECHTS;
+                    yield new AvlStep(kind, n, c, true, "Links-Rechts-Fall, Teil 1: Linksrotation um " + c + " – " + g
+                            + " steigt auf. Jetzt liegt das Übergewicht außen links; als Nächstes folgt die Rechtsrotation um " + n + ".");
+                }
+                case RECHTS_LINKS -> {
+                    int c = right.get(n);
+                    int g = left.get(c);
+                    rotateRight(c);
+                    pendingNode = n;
+                    pendingKind = Rotation.LINKS;
+                    yield new AvlStep(kind, n, c, true, "Rechts-Links-Fall, Teil 1: Rechtsrotation um " + c + " – " + g
+                            + " steigt auf. Jetzt liegt das Übergewicht außen rechts; als Nächstes folgt die Linksrotation um " + n + ".");
+                }
+            };
+        }
+
+        /** Zweite Hälfte einer begonnenen Doppelrotation (sonst null). */
+        private Integer pendingNode;
+        private Rotation pendingKind;
+
+        /** Rotiert, bis die AVL-Bedingung überall gilt; liefert alle Schritte. */
+        public List<AvlStep> rebalance() {
+            var steps = new ArrayList<AvlStep>();
+            for (AvlStep s = rotateStep(); s != null; s = rotateStep()) {
+                steps.add(s);
+                if (steps.size() > 4 * GraphSpec.MAX_NODES + 8) throw new IllegalStateException("AVL-Ausgleich endet nicht");
+            }
+            return steps;
+        }
+
+        /** Einfügen als AVL-Baum: einfügen und sofort ausgleichen. */
+        public List<AvlStep> insertAvl(int value) {
+            insert(value);
+            return rebalance();
+        }
+
+        /** Löschen als AVL-Baum: löschen und sofort ausgleichen. */
+        public List<AvlStep> deleteAvl(int value) {
+            delete(value);
+            return rebalance();
         }
 
         public String balanceText() {

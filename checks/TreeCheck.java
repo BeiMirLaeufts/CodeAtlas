@@ -29,10 +29,13 @@ public class TreeCheck {
         layout();
         treeEditing();
         bst();
+        avl();
+        heap();
         SwingUtilities.invokeAndWait(() -> {
             try {
                 Theme.apply();
                 ui();
+                avlAndHeapUi();
                 String folder = System.getProperty("codeatlas.treeShots");
                 if (folder != null) screenshots(Path.of(folder));
             } catch (Exception exception) {
@@ -40,7 +43,7 @@ public class TreeCheck {
             }
         });
         System.out.println("OK — Baum-Editor (Baumprüfung, Layout, Kindreihenfolge, Suchbaum einfügen/suchen/löschen, "
-                + "AVL, Textformat, Modi, Java-Code).");
+                + "AVL, Rotationen, Heap/Heapsort, Textformat, Modi, Java-Code).");
     }
 
     private static void validation() {
@@ -368,6 +371,184 @@ public class TreeCheck {
         check(bench.takeTreeCode(taken.getFirst()), "Werkbank übernimmt Code");
     }
 
+    private static void avl() {
+        // Die vier Grundfälle
+        String[][] cases = {{"30 20 10", "RECHTS", "20"}, {"10 20 30", "LINKS", "20"},
+                {"30 10 20", "LINKS_RECHTS", "20"}, {"10 30 20", "RECHTS_LINKS", "20"}};
+        for (String[] c : cases) {
+            var bst = new Trees.Bst();
+            for (String v : c[0].split(" ")) bst.insert(Integer.parseInt(v));
+            check(bst.plannedRotation() == Trees.Bst.Rotation.valueOf(c[1]), "Fall " + c[0] + ": " + bst.plannedRotation());
+            check(bst.plannedText().contains("Balancefaktor"), bst.plannedText());
+            var steps = bst.rebalance();
+            boolean dbl = c[1].contains("_");
+            check(steps.size() == (dbl ? 2 : 1) && steps.getFirst().firstHalf() == dbl, "Schritte " + c[0] + ": " + steps);
+            check(bst.root() == Integer.parseInt(c[2]) && bst.left(20) == 10 && bst.right(20) == 30, "Ergebnis " + c[0] + " " + bst.preorder());
+            check(bst.avlViolation() == null && bst.balance(20) == 0, "ausgeglichen " + c[0]);
+        }
+        // Rotation tiefer im Baum hängt korrekt am Elternknoten
+        var deep = new Trees.Bst();
+        for (int v : new int[] {50, 30, 70, 80, 90}) deep.insert(v);
+        check(deep.avlViolation() == 70, "Verletzung bei 70");
+        deep.rebalance();
+        check(deep.right(50) == 80 && deep.left(80) == 70 && deep.right(80) == 90, "Teilbaum rotiert " + deep.preorder());
+        // Zufallsfolgen: BST- und AVL-Invariante nach jedem Einfügen und Löschen
+        var random = new Random(7);
+        for (int round = 0; round < 300; round++) {
+            var bst = new Trees.Bst();
+            var present = new java.util.TreeSet<Integer>();
+            for (int i = 0; i < 30; i++) {
+                int v = random.nextInt(60);
+                if (present.contains(v)) {
+                    bst.deleteAvl(v);
+                    present.remove(v);
+                } else if (present.size() < GraphSpec.MAX_NODES - 1) {
+                    bst.insertAvl(v);
+                    present.add(v);
+                }
+                if (!bst.inorder().equals(new ArrayList<>(present)) || bst.avlViolation() != null) {
+                    throw new AssertionError("Invariante verletzt in Runde " + round + ": " + bst.preorder());
+                }
+                for (int node : bst.preorder()) {
+                    if (Math.abs(bst.balance(node)) > 1) throw new AssertionError("Balancefaktor " + node);
+                }
+                if (!bst.isEmpty()) {
+                    // Höhe eines AVL-Baums: höchstens etwa 1,44·log₂(n+2)
+                    check(bst.height() <= 1.45 * Math.log(bst.size() + 2) / Math.log(2), "AVL-Höhe " + bst.height() + " bei " + bst.size());
+                    Trees.Bst.of(bst.toSpec());
+                }
+            }
+        }
+        check(true, "Zufallsfolgen AVL");
+        // Sortiertes Einfügen bleibt flach
+        var sorted = new Trees.Bst();
+        for (int v = 1; v <= 15; v++) sorted.insertAvl(v);
+        check(sorted.height() == 3 && sorted.root() == 8, "1..15 sortiert ergibt vollen Baum: " + sorted.height());
+        try {
+            new Trees.Bst().rotateLeft(5);
+            throw new AssertionError("Rotation ohne Kind");
+        } catch (IllegalArgumentException expected) {
+            check(true, "Rotation ohne Kind abgelehnt");
+        }
+    }
+
+    private static void heap() {
+        var heap = new codeatlas.model.BinaryHeap(true);
+        var random = new Random(11);
+        for (int i = 0; i < 25; i++) {
+            var steps = heap.insert(random.nextInt(100));
+            check(heap.isHeap() && !steps.isEmpty(), "Max-Heap nach Einfügen");
+            for (var s : steps) check(s.array().length == heap.size(), "Schrittarray vollständig");
+        }
+        var removed = new ArrayList<Integer>();
+        while (!heap.isEmpty()) {
+            int top = heap.array()[0];
+            int max = java.util.Arrays.stream(heap.array()).max().getAsInt();
+            check(top == max, "Wurzel ist Maximum");
+            heap.removeTop();
+            removed.add(top);
+            check(heap.isHeap(), "Heap nach Entfernen");
+        }
+        for (int i = 1; i < removed.size(); i++) check(removed.get(i - 1) >= removed.get(i), "absteigend entnommen");
+        var min = new codeatlas.model.BinaryHeap(false);
+        for (int v : new int[] {5, 3, 8, 1, 9, 2}) min.insert(v);
+        check(min.isHeap() && min.array()[0] == 1, "Min-Heap");
+        var hoch = new codeatlas.model.BinaryHeap(true);
+        for (int v : new int[] {10, 20}) hoch.insert(v);
+        var up = hoch.insert(30);
+        check(up.stream().anyMatch(s -> s.swapped()) && up.getLast().text().contains("Wurzel"), "Hochsickern erklärt " + up.getLast().text());
+        var swap = min.setMax(true);
+        check(min.isHeap() && min.isMax() && min.array()[0] == 9 && !swap.isEmpty(), "Umschalten auf Max-Heap");
+        for (int round = 0; round < 200; round++) {
+            int[] input = random.ints(random.nextInt(20) + 1, 0, 50).toArray();
+            for (boolean maxHeap : new boolean[] {true, false}) {
+                var steps = codeatlas.model.BinaryHeap.heapsort(input, maxHeap);
+                int[] result = steps.getLast().array();
+                int[] expected = input.clone();
+                java.util.Arrays.sort(expected);
+                if (!maxHeap) for (int i = 0; i < expected.length / 2; i++) {
+                    int t = expected[i];
+                    expected[i] = expected[expected.length - 1 - i];
+                    expected[expected.length - 1 - i] = t;
+                }
+                if (!java.util.Arrays.equals(result, expected)) throw new AssertionError("Heapsort " + java.util.Arrays.toString(input));
+                for (var s : steps) {
+                    if (s.heapSize() > 0 && !codeatlas.model.BinaryHeap.isHeap(s.array(), s.heapSize(), maxHeap)
+                            && !s.text().contains("aufbauen") && !s.text().contains("Versickern") && !s.text().contains("tauscht")
+                            && !s.text().contains("Heapsort")) {
+                        throw new AssertionError("Heap-Bereich verletzt: " + s.text());
+                    }
+                }
+            }
+        }
+        check(true, "Heapsort-Zufallsfolgen");
+        String code = codeatlas.model.BinaryHeap.javaCode(new int[] {5, 2, 9, 1});
+        var traced = new codeatlas.trace.TraceRunner().run(code, "Main.java", GraphSpec.parse("A", "", "A", false));
+        check(traced.output().strip().equals("1 2 5 9"), "Heapsort-Programm läuft: " + traced.message() + " / " + traced.output());
+    }
+
+    private static void avlAndHeapUi() throws Exception {
+        var editor = new GraphEditor(GraphSpec.parse("A", "", "A", false));
+        editor.setSize(1000, 620);
+        layout(editor);
+        editor.switchMode(Mode.BST);
+        editor.setAvl(true);
+        editor.valueField().setText("10 20 30 25 27");
+        editor.insertValues();
+        check(editor.avlPending() && editor.message().contains("Linksrotation um 10"), "AVL wartet auf Rotation: " + editor.message());
+        check(editor.bst().root() == 10, "noch nicht rotiert");
+        editor.avlStep();
+        check(editor.bst().root() == 20 && editor.bst().avlViolation() == null || editor.avlPending(), "nach Rotation " + editor.bst().preorder());
+        int guard = 0;
+        while (editor.avlPending() && guard++ < 10) editor.avlStep();
+        check(!editor.avlPending() && editor.bst().avlViolation() == null && editor.message().contains("AVL-ausgeglichen"),
+                "fertig: " + editor.message());
+        check(editor.bst().inorder().equals(List.of(10, 20, 25, 27, 30)), "Werte erhalten " + editor.bst().inorder());
+        Trees.Bst.of(editor.result());
+        render(editor, 1000, 620);
+        editor.valueField().setText("10");
+        editor.deleteValues();
+        while (editor.avlPending()) editor.avlStep();
+        check(!editor.bst().contains(10) && editor.bst().avlViolation() == null, "AVL-Löschen " + editor.bst().preorder());
+        editor.undo();
+        check(editor.bst().contains(10), "Rückgängig nach AVL-Löschen");
+        editor.degenerateTree();
+        while (editor.avlPending()) editor.avlStep();
+        check(editor.bst().size() == 8 && editor.bst().height() == 3, "Sortiert eingefügt bleibt im AVL-Modus flach: " + editor.bst().height());
+        // Rechts-Links-Fall in Teilschritten
+        editor.clearBst();
+        editor.valueField().setText("10 30 20");
+        editor.insertValues();
+        check(editor.message().contains("Rechts-Links"), editor.message());
+        editor.avlStep();
+        check(editor.message().contains("Teil 1") && editor.bst().right(10) == 20, "Teil 1: " + editor.message());
+        editor.avlStep();
+        check(editor.bst().root() == 20 && !editor.avlPending(), "Teil 2");
+
+        var heap = new HeapPanel(null);
+        heap.setSize(860, 600);
+        layout(heap);
+        heap.valueField().setText("40 10 70 30 90");
+        heap.insertValues();
+        check(heap.heap().array()[0] == 90 && heap.heap().isHeap(), "Heap-Panel einfügen");
+        heap.timeline().go(heap.timeline().last());
+        check(heap.statusText().contains("/"), heap.statusText());
+        render(heap, 860, 600);
+        heap.removeTop();
+        check(heap.heap().array()[0] == 70, "Maximum entfernt");
+        heap.heapsort();
+        heap.timeline().go(heap.timeline().last());
+        check(heap.statusText().contains("aufsteigend sortiert"), heap.statusText());
+        heap.useMin();
+        check(heap.heap().array()[0] == 10 && !heap.heap().isMax(), "Min-Heap umgeschaltet");
+        var taken = new ArrayList<String>();
+        var withSink = new HeapPanel(code -> taken.add(code));
+        withSink.valueField().setText("3 1 2");
+        withSink.insertValues();
+        withSink.transferCode();
+        check(taken.size() == 1 && taken.getFirst().contains("heapsort(werte)"), "Heapsort-Code übernommen");
+    }
+
     private static BufferedImage render(Component component, int width, int height) {
         component.setSize(width, height);
         layout((Container) component);
@@ -401,6 +582,21 @@ public class TreeCheck {
             bst.finishAnimation();
             javax.imageio.ImageIO.write(render(bst, 1100, 640), "png",
                     folder.resolve("bst-" + (light ? "hell" : "dunkel") + ".png").toFile());
+            var avl = new GraphEditor(GraphSpec.parse("A", "", "A", false));
+            avl.setBorder(Theme.padding(12, 12, 12));
+            avl.switchMode(Mode.BST);
+            avl.setAvl(true);
+            avl.valueField().setText("50 30 70 20 40 35");
+            avl.insertValues();
+            javax.imageio.ImageIO.write(render(avl, 1100, 640), "png",
+                    folder.resolve("avl-" + (light ? "hell" : "dunkel") + ".png").toFile());
+            var heap = new HeapPanel(null);
+            heap.valueField().setText("40 10 70 30 90 20 60");
+            heap.insertValues();
+            heap.heapsort();
+            heap.timeline().go(9);
+            javax.imageio.ImageIO.write(render(heap, 900, 600), "png",
+                    folder.resolve("heap-" + (light ? "hell" : "dunkel") + ".png").toFile());
         }
     }
 

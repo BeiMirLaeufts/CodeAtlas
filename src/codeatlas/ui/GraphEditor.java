@@ -91,6 +91,12 @@ final class GraphEditor extends JPanel {
     private final Random random = new Random();
     private Predicate<String> codeSink;
     private Trees.Bst bst = new Trees.Bst();
+    private final JCheckBox avl = new JCheckBox("AVL ausgleichen");
+    private final JButton avlNext = Theme.compactButton("Rotation ▶", true);
+    /** Noch auszuführende Einfüge- (positiv markiert) bzw. Löschvorgänge im AVL-Modus. */
+    private record AvlOp(boolean insert, int value) {}
+    private final ArrayDeque<AvlOp> avlQueue = new ArrayDeque<>();
+    private final List<String> avlLog = new ArrayList<>();
     private List<String> highlight = List.of();
     private int highlightShown;
     private boolean highlightFound;
@@ -165,12 +171,35 @@ final class GraphEditor extends JPanel {
         bstTools.add(toolButton("Leeren", this::clearBst));
         bstTools.add(toolButton("Als Java-Code übernehmen", this::transferCode,
                 "Erzeugt ein Programm mit Klasse Knoten, das die Werte in derselben Reihenfolge einfügt."));
+        avl.setOpaque(false);
+        avl.setForeground(Theme.TEXT);
+        avl.setFocusable(false);
+        avl.setToolTipText("Nach jedem Einfügen und Löschen wird der Baum mit Rotationen wieder AVL-ausgeglichen – "
+                + "Schritt für Schritt mit »Rotation ▶«. Die Zahlen an den Knoten sind die Balancefaktoren (links − rechts).");
+        avl.addActionListener(event -> avlToggled());
+        avlNext.setFocusable(false);
+        avlNext.setEnabled(false);
+        avlNext.setToolTipText("Führt die nächste Rotation aus.");
+        avlNext.addActionListener(event -> avlStep());
+        var avlRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        avlRow.setOpaque(false);
+        avlRow.add(avl);
+        avlRow.add(avlNext);
+        avlRow.add(toolButton("Heap …", () -> HeapPanel.open(this, codeSink),
+                "Eigenes Werkzeug für Max-/Min-Heaps mit Array-Ansicht und Heapsort."));
+        var bstBox = new JPanel();
+        bstBox.setLayout(new BoxLayout(bstBox, BoxLayout.Y_AXIS));
+        bstBox.setOpaque(false);
+        bstTools.setAlignmentX(LEFT_ALIGNMENT);
+        avlRow.setAlignmentX(LEFT_ALIGNMENT);
+        bstBox.add(bstTools);
+        bstBox.add(avlRow);
         bstTools.add(toolButton("Rückgängig", this::undo));
 
         toolHolder.setOpaque(false);
         toolHolder.add(tools, Mode.GRAPH.name());
         toolHolder.add(treeTools, Mode.TREE.name());
-        toolHolder.add(bstTools, Mode.BST.name());
+        toolHolder.add(bstBox, Mode.BST.name());
         var modes = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         modes.setOpaque(false);
         var group = new ButtonGroup();
@@ -443,6 +472,8 @@ final class GraphEditor extends JPanel {
             return;
         }
         State before = undo.pop();
+        avlQueue.clear();
+        avlNext.setEnabled(false);
         draft = before.spec() == null ? empty(before.mode()) : GraphDraft.of(before.spec());
         bst = before.mode() == Mode.BST && before.spec() != null ? Trees.Bst.of(before.spec()) : new Trees.Bst();
         clearHighlight();
@@ -721,6 +752,15 @@ final class GraphEditor extends JPanel {
 
     void insertValues() {
         if (mode() != Mode.BST) return;
+        if (avl.isSelected()) {
+            try {
+                startAvl(parseValues().stream().map(v -> new AvlOp(true, v)).toList());
+                values.setText("");
+            } catch (IllegalArgumentException exception) {
+                warn(exception.getMessage());
+            }
+            return;
+        }
         try {
             var before = snapshot();
             var added = new ArrayList<String>();
@@ -776,6 +816,11 @@ final class GraphEditor extends JPanel {
             for (int value : wanted) {
                 if (!bst.contains(value)) throw new IllegalArgumentException("Der Wert " + value + " ist nicht im Baum.");
             }
+            if (avl.isSelected()) {
+                startAvl(wanted.stream().map(v -> new AvlOp(false, v)).toList());
+                values.setText("");
+                return;
+            }
             var texts = new ArrayList<String>();
             for (int value : wanted) texts.add(bst.delete(value));
             bstChanged(before, String.join(" ", texts));
@@ -802,6 +847,16 @@ final class GraphEditor extends JPanel {
 
     void degenerateTree() {
         if (mode() != Mode.BST) return;
+        if (avl.isSelected()) {
+            var ops = new ArrayList<AvlOp>();
+            for (int value = 10; value <= 80; value += 10) ops.add(new AvlOp(true, value));
+            var before = snapshot();
+            bst.clear();
+            startAvl(ops);
+            undo.pop();
+            remember(before);
+            return;
+        }
         var before = snapshot();
         bst.clear();
         for (int value = 10; value <= 80; value += 10) bst.insert(value);
@@ -835,6 +890,111 @@ final class GraphEditor extends JPanel {
         } else {
             say("Code nicht ersetzt.");
         }
+    }
+
+    // ---- AVL ----------------------------------------------------------------------------
+
+    boolean avlEnabled() {
+        return avl.isSelected();
+    }
+
+    void setAvl(boolean on) {
+        avl.setSelected(on);
+        avlToggled();
+    }
+
+    boolean avlPending() {
+        return avlNext.isEnabled();
+    }
+
+    private void avlToggled() {
+        avlQueue.clear();
+        avlLog.clear();
+        clearHighlight();
+        if (avl.isSelected() && mode() == Mode.BST && !bst.isEmpty() && bst.plannedRotation() != null) {
+            remember(snapshot());
+            avlContinue();
+        } else {
+            avlNext.setEnabled(false);
+            changed();
+            say(avl.isSelected() ? "AVL-Modus: Nach dem Einfügen und Löschen wird ausgeglichen. Zahlen an den Knoten: Balancefaktor (Höhe links − Höhe rechts)."
+                    : "AVL-Ausgleich aus: normaler Suchbaum.");
+        }
+    }
+
+    private void startAvl(List<AvlOp> ops) {
+        avlQueue.clear();
+        avlLog.clear();
+        avlQueue.addAll(ops);
+        remember(snapshot());
+        clearHighlight();
+        avlContinue();
+    }
+
+    /** Arbeitet die Warteschlange ab, bis eine Rotation ansteht (dann wartet sie auf »Rotation ▶«). */
+    private void avlContinue() {
+        while (true) {
+            String planned = bst.plannedText();
+            if (planned != null) {
+                avlNext.setEnabled(true);
+                refreshBst();
+                sayWrapped(lastLog() + "AVL-Bedingung verletzt! " + planned + " Weiter mit »Rotation ▶«.");
+                avlLog.clear();
+                return;
+            }
+            if (avlQueue.isEmpty()) break;
+            var op = avlQueue.poll();
+            try {
+                if (op.insert()) {
+                    var path = bst.insert(op.value());
+                    avlLog.add("Eingefügt: " + op.value() + " (Weg " + String.join(" → ", path.stream().map(String::valueOf).toList()) + ").");
+                } else {
+                    avlLog.add(bst.delete(op.value()));
+                }
+            } catch (IllegalArgumentException exception) {
+                avlLog.add(exception.getMessage());
+            }
+        }
+        avlNext.setEnabled(false);
+        refreshBst();
+        sayWrapped(lastLog() + "Der Baum ist AVL-ausgeglichen (alle Balancefaktoren −1, 0 oder +1).");
+        avlLog.clear();
+    }
+
+    /** Führt eine Rotation aus (Knopf »Rotation ▶«). */
+    void avlStep() {
+        if (mode() != Mode.BST) return;
+        var step = bst.rotateStep();
+        if (step == null) {
+            avlContinue();
+            return;
+        }
+        avlLog.add(step.explanation());
+        String planned = bst.plannedText();
+        if (planned != null) {
+            refreshBst();
+            sayWrapped(lastLog() + "Nächster Schritt: " + planned);
+            avlLog.clear();
+            return;
+        }
+        avlContinue();
+    }
+
+    /** Längere Meldung, die in der Statuszeile umbricht. */
+    private void sayWrapped(String message) {
+        status.setForeground(Theme.TEXT);
+        int width = Math.max(300, getWidth() - 40);
+        status.setText("<html><body style='width:" + width + "px'>" + message.replace("&", "&amp;").replace("<", "&lt;") + "</body></html>");
+    }
+
+    /** Letzter Eintrag des AVL-Protokolls (kurz halten, die Statuszeile ist einzeilig). */
+    private String lastLog() {
+        return avlLog.isEmpty() ? "" : avlLog.getLast() + " ";
+    }
+
+    private void refreshBst() {
+        selectedNode = null;
+        structure(bst.isEmpty() ? null : bst.toSpec(), Mode.BST);
     }
 
     private void animate(List<Integer> path, boolean found) {
@@ -1147,9 +1307,15 @@ final class GraphEditor extends JPanel {
                     g.setStroke(new BasicStroke(1.3f));
                     g.draw(GraphPainter.circle(point, radius + 5));
                 }
+                Integer factor = avlFactor(node);
+                boolean broken = factor != null && Math.abs(factor) > 1;
                 GraphPainter.node(g, point, radius, node, selected ? Theme.GOLD_SURFACE : Theme.SURFACE,
-                        selected ? Theme.GOLD : start ? Theme.BLUE : Theme.DIM, start ? 2.4f : 1.4f);
+                        broken ? Theme.RED : selected ? Theme.GOLD : start ? Theme.BLUE : Theme.DIM, broken ? 3f : start ? 2.4f : 1.4f);
                 if (start) GraphPainter.caption(g, point, radius, mode() == Mode.GRAPH ? "Start" : "Wurzel", Theme.BLUE);
+                if (factor != null) {
+                    GraphPainter.badge(g, point, radius, (factor > 0 ? "+" : "") + factor, broken ? Theme.RED : Theme.SURFACE,
+                            broken ? Theme.BG : Theme.TEXT);
+                }
             }
             if (draft().nodes().isEmpty()) {
                 g.setFont(Theme.label("", 14, false, Theme.MUTED).getFont());
@@ -1161,6 +1327,16 @@ final class GraphEditor extends JPanel {
                 }, 24, 36);
             }
             g.dispose();
+        }
+
+        private Integer avlFactor(String node) {
+            if (mode() != Mode.BST || !avl.isSelected()) return null;
+            try {
+                int value = Integer.parseInt(node);
+                return bst.contains(value) ? bst.balance(value) : null;
+            } catch (NumberFormatException exception) {
+                return null;
+            }
         }
 
         /** Fehlendes linkes oder rechtes Kind: gestrichelter Kreis gespiegelt zum vorhandenen Kind. */
